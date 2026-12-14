@@ -109,6 +109,7 @@ class App:
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.RLock()
         self.job = None
+        self.server = None
 
     # -- jobs ----------------------------------------------------------------
     def start(self, kind, fn):
@@ -447,6 +448,13 @@ class App:
         return self.start("Delete listings", lambda: eb.cmd_delete(
             argparse.Namespace(go=True, confirmation=f"DELETE {len(ids)}")))
 
+    def quit(self, body):
+        """Shut Down from the desktop: stop the helper program."""
+        self.busy()
+        if self.server:
+            threading.Timer(0.3, self.server.shutdown).start()
+        return {"ok": True}
+
     def open_folder(self, body):
         eb.open_folder(eb.HERE)
         return {"ok": True}
@@ -483,7 +491,7 @@ def make_handler(app, port_holder):
         "/api/edits": app.edit, "/api/discard": app.discard, "/api/keys": app.save_keys,
         "/api/upload": app.upload, "/api/refresh": app.refresh, "/api/send": app.send,
         "/api/signin": app.sign_in, "/api/check-new": app.check_new, "/api/create": app.create,
-        "/api/delete": app.delete, "/api/open-folder": app.open_folder,
+        "/api/delete": app.delete, "/api/open-folder": app.open_folder, "/api/quit": app.quit,
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -584,6 +592,7 @@ def serve(app, port=None, open_browser=True):
     holder = [port]
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, holder))
     holder[0] = server.server_address[1]
+    app.server = server
     url = f"http://127.0.0.1:{holder[0]}/"
     return server, url
 
@@ -619,9 +628,10 @@ def main(argv=None):
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nGoodbye!")
+        pass
     finally:
         server.server_close()
+    print("\nLeopardOS has shut down. Goodbye!")
 
 
 if __name__ == "__main__":

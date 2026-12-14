@@ -67,9 +67,10 @@ def web(shop):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     server, url = etsy_web.serve(app, port)
-    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+    thread.start()
     c = Client(url, app.token)
-    c.shop, c.app = shop, app
+    c.shop, c.app, c.thread = shop, app, thread
     yield c
     server.shutdown()
     server.server_close()
@@ -265,3 +266,9 @@ def test_keys_are_saved(web):
     web.post("/api/keys", {"keystring": "abc", "shared_secret": "def"})
     assert eb.load_config()["keystring"] == "abc"
     assert "both" in web.post("/api/keys", {"keystring": "abc"}, expect=400)["error"]
+
+
+def test_shut_down_stops_the_helper(web):
+    assert web.post("/api/quit") == {"ok": True}
+    web.thread.join(timeout=5)
+    assert not web.thread.is_alive(), "the helper kept running after Shut Down"
