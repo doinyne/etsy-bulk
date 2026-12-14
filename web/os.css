@@ -113,7 +113,7 @@ select { padding-right: 2px; }
 input[type=checkbox], input[type=radio] { margin: 0 4px 0 0; vertical-align: -2px; accent-color: #000; }
 label { cursor: default; }
 fieldset { border: 0; box-shadow: var(--groove); padding: 10px 10px 8px; margin: 8px 0; }
-legend { padding: 0 3px; }
+legend { padding: 0 3px; background: var(--face); }
 hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 8px 0; }
 
 /* ---------- windows ---------- */
