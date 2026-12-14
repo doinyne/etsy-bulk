@@ -232,6 +232,7 @@ class Etsy:
             self.tok = json.load(f)
         self.s = requests.Session()
         self._shop_id = cfg.get("shop_id")
+        self.shop_name = None
 
     def _refresh(self):
         r = requests.post(TOKEN_URL, data={
@@ -293,6 +294,7 @@ class Etsy:
             if "results" in shop:
                 shop = shop["results"][0]
             self._shop_id = shop["shop_id"]
+            self.shop_name = shop.get("shop_name")
         return self._shop_id
 
     def all_listings(self):
@@ -569,6 +571,7 @@ def cmd_export(args):
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
     snap = {"exported_at": datetime.now().isoformat(), "shop_id": etsy.shop_id,
+            "shop_name": etsy.shop_name,
             "sections": {str(k): v for k, v in sections.items()},
             "listings": {str(l["listing_id"]): l for l in listings},
             "inventories": inventories}
@@ -787,6 +790,43 @@ def save_snapshot(snap):
         json.dump(snap, f)
 
 
+def load_snapshot():
+    if not os.path.exists(SNAPSHOT_FILE):
+        return {}
+    with open(SNAPSHOT_FILE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def add_to_downloaded_shop(listing, inv):
+    """Add a listing Etsy just made to the snapshot and spreadsheets, as if exported."""
+    snap = load_snapshot()
+    if not snap:
+        return
+    lid = str(listing["listing_id"])
+    snap["listings"][lid] = listing
+    snap["inventories"][lid] = inv
+    save_snapshot(snap)
+    sections = {int(k): v for k, v in snap["sections"].items()}
+    if os.path.exists(LISTINGS_CSV):
+        write_csv(LISTINGS_CSV, LISTING_COLS, read_csv(LISTINGS_CSV) + [listing_row(listing, sections)])
+    if os.path.exists(VARIATIONS_CSV):
+        write_csv(VARIATIONS_CSV, VARIATION_COLS, read_csv(VARIATIONS_CSV) + variation_rows(listing, inv))
+
+
+def remove_from_downloaded_shop(ids):
+    """Forget deleted listings in the snapshot and spreadsheets."""
+    ids = {str(i) for i in ids}
+    snap = load_snapshot()
+    if snap:
+        for i in ids:
+            snap["listings"].pop(i, None)
+            snap["inventories"].pop(i, None)
+        save_snapshot(snap)
+    for path, cols in ((LISTINGS_CSV, LISTING_COLS), (VARIATIONS_CSV, VARIATION_COLS)):
+        if os.path.exists(path):
+            write_csv(path, cols, [r for r in read_csv(path) if r.get("listing_id") not in ids])
+
+
 def _send_changes(snap, secmap, listing_changes, inv_changes):
     etsy = Etsy(load_config())
     log_path, logf, log = open_log("apply")
@@ -887,24 +927,15 @@ def _send_inventory(etsy, snap, inv_changes, log, total, step):
 # ----------------------------------------------------------------------------
 # create
 # ----------------------------------------------------------------------------
-def cmd_create(args):
-    if not os.path.exists(NEW_LISTINGS_CSV):
-        write_csv(NEW_LISTINGS_CSV, NEW_COLS, [])
-        sys.exit("Made an empty new_listings.csv. Fill it in, then run this again.")
-    rows = [r for r in read_csv(NEW_LISTINGS_CSV) if (r.get("title") or "").strip()]
-    if not rows:
-        sys.exit("new_listings.csv has no rows with a title.")
-    snap = {}
-    if os.path.exists(SNAPSHOT_FILE):
-        with open(SNAPSHOT_FILE, encoding="utf-8") as f:
-            snap = json.load(f)
-    name_to_section = {v.strip().lower(): int(k) for k, v in snap.get("sections", {}).items()}
-
-    problems, todo = [], []
+def check_new_listings(rows, name_to_section):
+    """Check new_listings.csv rows. Returns (todo, bad_rows): todo is a list of
+    (row, template_id, tags, section, images); bad_rows is (row_number, title, [problems])."""
+    todo, bad_rows = [], []
     for i, r in enumerate(rows, 2):
+        title = (r.get("title") or "").strip()
         tid = (r.get("template_listing_id") or "").strip()
         tags = norm_list(r.get("tags"))
-        bad = validate_listing(r["title"].strip(), tags)
+        bad = validate_listing(title, tags)
         if not tid:
             bad.append("template_listing_id is empty")
         if not (r.get("description") or "").strip():
@@ -920,9 +951,23 @@ def cmd_create(args):
         if len(imgs) > 20:
             bad.append("more than 20 images")
         if bad:
-            problems.append(f"row {i} ({r['title'][:40]!r}): " + "; ".join(bad))
+            bad_rows.append((i, title, bad))
         else:
             todo.append((r, tid, tags, sec, imgs))
+    return todo, bad_rows
+
+
+def cmd_create(args):
+    if not os.path.exists(NEW_LISTINGS_CSV):
+        write_csv(NEW_LISTINGS_CSV, NEW_COLS, [])
+        sys.exit("Made an empty new_listings.csv. Fill it in, then run this again.")
+    rows = [r for r in read_csv(NEW_LISTINGS_CSV) if (r.get("title") or "").strip()]
+    if not rows:
+        sys.exit("new_listings.csv has no rows with a title.")
+    snap = load_snapshot()
+    name_to_section = {v.strip().lower(): int(k) for k, v in snap.get("sections", {}).items()}
+    todo, bad_rows = check_new_listings(rows, name_to_section)
+    problems = [f"row {i} ({title[:40]!r}): " + "; ".join(bad) for i, title, bad in bad_rows]
 
     if not getattr(args, "previewed", False):
         print(f"{len(todo)} new listing(s) ready to create as DRAFTS:")
@@ -1000,6 +1045,10 @@ def cmd_create(args):
                     etsy.call("POST", f"/shops/{etsy.shop_id}/listings/{nid}/images",
                               files={"image": (os.path.basename(full), fh)},
                               data={"rank": rank})
+            try:  # show the new draft in the spreadsheets right away
+                add_to_downloaded_shop(etsy.call("GET", f"/listings/{nid}"), etsy.inventory(nid))
+            except EtsyError:
+                pass  # it's on Etsy; the next download will pick it up
             note = "digital: add the download files on Etsy" if ltype == "download" else ""
             log.writerow([nid, "created draft: " + r["title"][:60], "ok", note])
             print(f"  + draft {nid}: {r['title'][:60]}")
@@ -1077,20 +1126,23 @@ def cmd_delete(args):
     etsy = Etsy(load_config())
     log_path, logf, log = open_log("delete")
     ok = fail = 0
+    gone = []
     for i, lid in enumerate(ids, 1):
         progress(i, len(ids))
         try:
             etsy.call("DELETE", f"/listings/{lid}")
             log.writerow([lid, "delete", "ok", snap.get("listings", {}).get(lid, {}).get("title", "")])
+            gone.append(lid)
             ok += 1
         except EtsyError as e:
             log.writerow([lid, "delete", "FAILED", log_detail(e)])
             print(f"  ! {lid}: {e}")
             fail += 1
     logf.close()
+    remove_from_downloaded_shop(gone)
     print(f"\nDeleted {ok}, failed {fail}. Log: {os.path.relpath(log_path, HERE)}")
-    print(f"To refresh your spreadsheets, {hint('export')}.")
-    return {"deleted": ok, "failed": fail, "log": os.path.relpath(log_path, HERE)}
+    return {"deleted": ok, "deleted_ids": gone, "failed": fail,
+            "log": os.path.relpath(log_path, HERE)}
 
 
 def run_safely(fn, args):

@@ -145,3 +145,23 @@ def test_first_run_without_the_sheet_makes_an_empty_one(shop):
     r = shop.run("create")
     assert "Made an empty new_listings.csv" in r.out
     assert shop.read_csv("new_listings.csv") == []
+
+
+def test_new_draft_shows_up_in_the_spreadsheets_straight_away(shop):
+    new_rows(shop, fox(shop))
+    shop.run("create", "--go")
+    [l] = created(shop)
+    row = next(r for r in shop.read_csv("listings.csv") if r["listing_id"] == str(l["listing_id"]))
+    assert row["state"] == "draft" and row["title"].startswith("Fox in Snow")
+    sizes = [r["variation"] for r in shop.read_csv("variations.csv") if r["listing_id"] == str(l["listing_id"])]
+    assert sizes == ["Size: A4", "Size: A3", "Size: A2"]
+    assert "Nothing to change" in shop.run("apply").out  # and it isn't a pending change
+
+
+def test_checks_report_problems_per_row():
+    import etsy_bulk as eb
+    todo, bad = eb.check_new_listings(
+        [{"template_listing_id": "1", "title": "Fine", "description": "ok"},
+         {"template_listing_id": "", "title": "Broken", "description": ""}], {})
+    assert len(todo) == 1
+    assert bad == [(3, "Broken", ["template_listing_id is empty", "description is empty"])]

@@ -68,3 +68,12 @@ def test_confirmation_can_be_given_up_front(shop):
     assert lid in shop.fake.listings
     result = eb.cmd_delete(argparse.Namespace(go=True, confirmation="DELETE 1"))
     assert result["deleted"] == 1 and lid not in shop.fake.listings
+
+
+def test_deleted_listings_leave_the_spreadsheets(shop):
+    lid = shop.ids("expired")
+    to_delete(shop, lid)
+    shop.run("delete", "--go", typed="DELETE 1")
+    assert str(lid) not in {r["listing_id"] for r in shop.read_csv("listings.csv")}
+    assert str(lid) not in {r["listing_id"] for r in shop.read_csv("variations.csv")}
+    assert "Nothing to change" in shop.run("apply").out
