@@ -1,0 +1,279 @@
+/* History, Control Panel, Help, coming-soon apps, Shut Down, and start-up. */
+(function () {
+  "use strict";
+  const { el, iconEl, plural, when } = LOS;
+  const KIND = { apply: "Sent changes", create: "Created drafts", delete: "Deleted listings", error: "Problem report" };
+
+  // ---------------------------------------------------------------- History
+  LOS.register("history", { title: "History", icon: "history", desktop: true, start: true, open: openHistory });
+  function openHistory() {
+    if (LOS.WM.get("history")) return LOS.WM.get("history").restore();
+    const logList = el("div", { class: "listview", style: { flex: "0 0 auto", height: "190px" } });
+    const detail = el("div", { class: "listview", style: { flex: "1" } });
+    const backups = el("div", { class: "listview", style: { flex: "1" } });
+    const activity = el("div", { style: { display: "flex", flexDirection: "column", gap: "6px", height: "100%" } },
+      el("div", { class: "hint", text: "Every time something is sent to Etsy, it's recorded here. Click a line to see the details." }),
+      logList, detail);
+    const backupsPanel = el("div", { style: { display: "flex", flexDirection: "column", gap: "6px", height: "100%" } },
+      el("div", { class: "hint", text: "Every download of your shop saves a backup copy. If you ever need an old title, price or description, it's in one of these files (in the backups folder)." }),
+      backups,
+      el("div", {}, el("button", { class: "btn", text: "Open my files folder", onclick: () => LOS.api("/api/open-folder", {}).catch(LOS.error) })));
+    const tabs = el("div", { class: "tabs" });
+    const panel = el("div", { class: "tabpanel", style: { display: "flex", flexDirection: "column" } });
+    const show = (name) => {
+      tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.textContent === name));
+      panel.replaceChildren(name === "Activity" ? activity : backupsPanel);
+    };
+    ["Activity", "Backups"].forEach((n) => tabs.append(el("button", { text: n, onclick: () => show(n) })));
+    show("Activity");
+    const w = LOS.WM.open({ id: "history", title: "History", icon: "history", width: 760, height: 560,
+      body: el("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } }, tabs, panel),
+      status: ["Loading..."] });
+
+    const table = (heads, rows, onClick) => {
+      const t = el("table", {}, el("thead", {}, el("tr", {}, ...heads.map(([hd, wdt]) => el("th", { text: hd, style: wdt ? { width: wdt } : {} })))),
+        el("tbody", {}, ...rows.map((r, i) => el("tr", { tabindex: "0", onclick: (e) => { t.querySelectorAll("tr.sel").forEach((x) => x.classList.remove("sel")); e.currentTarget.classList.add("sel"); onClick && onClick(i); },
+          onkeydown: (e) => { if (e.key === "Enter") e.currentTarget.click(); } },
+          ...r.map((c) => el("td", { text: c, title: c }))))));
+      return t;
+    };
+
+    async function load() {
+      let d;
+      try { d = await LOS.api("/api/history"); } catch (e) { return LOS.error(e); }
+      if (!d.logs.length) logList.replaceChildren(el("div", { class: "empty", text: "Nothing has been sent to Etsy yet." }));
+      else logList.replaceChildren(table([["When", "150px"], ["What", "140px"], ["Result"]],
+        d.logs.map((e) => [e.time, KIND[e.kind] || e.kind, e.kind === "error" ? "See details" :
+          `${e.ok} ok, ${e.failed} failed` + (e.already ? `, ${e.already} already done` : "")]),
+        (i) => openLog(d.logs[i])));
+      backups.replaceChildren(d.backups.length ? table([["Downloaded", "180px"], ["File"], ["Size", "90px"]],
+        d.backups.map((b) => [b.time, b.name, `${Math.max(1, Math.round(b.size / 1024))} KB`])) :
+        el("div", { class: "empty", text: "No backups yet. One is saved every time you download your shop." }));
+      w.status([`${plural(d.logs.length, "entry", "entries")}`, `${plural(d.backups.length, "backup")}`]);
+      detail.replaceChildren(el("div", { class: "empty", text: "Click a line above to see what happened." }));
+    }
+    async function openLog(entry) {
+      let d;
+      try { d = await LOS.api("/api/log/" + encodeURIComponent(entry.name)); } catch (e) { return LOS.error(e); }
+      if (d.text) return detail.replaceChildren(el("div", { class: "logbox", style: { height: "100%" }, text: d.text }));
+      const title = (id) => LOS.data.byId.get(id)?.title || "";
+      detail.replaceChildren(table([["Listing", "110px"], ["Title", "200px"], ["What", "150px"], ["Result", "90px"], ["Details"]],
+        d.rows.map((r) => [r.listing_id, title(r.listing_id), r.what, r.result, (r.detail || "").replace(/\s*\[.*\]$/, "")])));
+    }
+    if (!LOS.data.loaded) LOS.loadListings().catch(() => {});
+    load();
+    return w;
+  }
+
+  // ---------------------------------------------------------------- Control Panel
+  LOS.register("control", { title: "Control Panel", icon: "control", desktop: true, start: true, startSep: true, open: openControl });
+  function openControl() {
+    if (LOS.WM.get("control")) return LOS.WM.get("control").restore();
+    const item = (ic, label, fn) => el("button", { class: "desk-icon", ondblclick: fn, onkeydown: (e) => { if (e.key === "Enter") fn(); },
+      onclick: (e) => { grid.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); e.currentTarget.classList.add("selected"); } },
+      el("span", { html: icon(ic), style: { display: "contents" } }), el("span", { text: label }));
+    const grid = el("div", { class: "cp-grid" },
+      item("key", "Etsy Connection", openConnection), item("display", "Display", openDisplay),
+      item("sound", "Sounds", openSounds), item("paw", "About LeopardOS", () => LOS.open("about")));
+    return LOS.WM.open({ id: "control", title: "Control Panel", icon: "control", width: 470, height: 300,
+      body: el("div", { style: { display: "flex", flexDirection: "column", flex: "1" } }, grid),
+      status: ["Double-click an icon to open it."] });
+  }
+  LOS.openConnection = openConnection;
+  let connectionDraw = null;
+  LOS.on("state", (st) => { if (connectionDraw && LOS.WM.get("connection")) connectionDraw(st); });
+
+  function openConnection() {
+    if (LOS.WM.get("connection")) return LOS.WM.get("connection").restore();
+    const info = el("div", { class: "form" });
+    const key = el("input", { type: "text", style: { width: "100%" }, placeholder: "e.g. 1aa2bb33cc44dd55ee66ff77" });
+    const secret = el("input", { type: "password", style: { width: "100%" } });
+    const keysBox = el("fieldset", {}, el("legend", { text: "1. Your Etsy app keys" }),
+      el("div", { class: "hint", style: { marginBottom: "6px" }, html:
+        "Make a free <b>Seller App</b> at etsy.com/developers (signed in as your shop), add the callback URL " +
+        "<b class='selectable'>http://localhost:3003/oauth/redirect</b>, then copy its two keys here." }),
+      el("div", { class: "form" }, el("label", { text: "Keystring:" }), key, el("label", { text: "Shared Secret:" }), secret,
+        el("span"), el("div", {}, el("button", { class: "btn", text: "Save keys", onclick: saveKeys }))));
+    const signBtn = el("button", { class: "btn default", text: "Sign in to Etsy", onclick: signIn });
+    const dlBtn = el("button", { class: "btn", text: "Download my shop", onclick: () => LOS.downloadShop() });
+    const body = el("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+      el("fieldset", {}, el("legend", { text: "Status" }), info),
+      keysBox,
+      el("fieldset", {}, el("legend", { text: "2. Sign in, then download your shop" }),
+        el("div", { class: "hint", style: { marginBottom: "6px" }, text: "Signing in opens Etsy in your browser. Click Allow access there, then come back to this window." }),
+        el("div", { class: "row" }, signBtn, dlBtn)));
+    const w = LOS.WM.open({ id: "connection", title: "Etsy Connection", icon: "key", width: 560, body, resizable: false });
+
+    function draw(st) {
+      if (!st) return;
+      const rows = [
+        ["Mode", st.demo ? "Practice mode: a pretend shop with 447 listings. Nothing goes to the real Etsy." : "Your real Etsy shop"],
+        ["Shop", st.shop_name || "(not downloaded yet)"],
+        ["Keys", st.configured ? "Saved" : "Not set up yet"],
+        ["Signed in", st.signed_in ? "Yes" : "No"],
+        ["Last download", when(st.exported_at)],
+        ["Files folder", st.folder],
+      ];
+      info.replaceChildren(...rows.flatMap(([k, v]) => [el("label", { text: k + ":" }), el("div", { class: "selectable", text: v })]),
+        el("span"), el("div", {}, el("button", { class: "btn small", text: "Open folder", onclick: () => LOS.api("/api/open-folder", {}).catch(LOS.error) })));
+      [key, secret].forEach((x) => (x.disabled = st.demo));
+      keysBox.querySelector("button").disabled = st.demo;
+      signBtn.disabled = !st.configured;
+      dlBtn.disabled = !st.signed_in;
+    }
+    async function saveKeys() {
+      try { await LOS.api("/api/keys", { keystring: key.value, shared_secret: secret.value }); key.value = secret.value = "";
+        LOS.msgBox({ icon: "info", text: "Keys saved. Next, click Sign in to Etsy." }); draw(await LOS.refreshState()); }
+      catch (e) { LOS.error(e); }
+    }
+    async function signIn() {
+      await LOS.runJob("/api/signin", {}, { title: "Sign in to Etsy", flyFrom: "computer", flyTo: "key",
+        verb: "Etsy has opened in your browser. Click Allow access there, then come back here.",
+        describe: () => el("div", { class: "note", text: "Signed in. Next, download your shop." }) });
+      draw(await LOS.refreshState());
+    }
+    connectionDraw = draw;
+    draw(LOS.state);
+    return w;
+  }
+
+  function openDisplay() {
+    if (LOS.WM.get("display")) return LOS.WM.get("display").restore();
+    const p = LOS.prefs;
+    const names = { teal: "Teal", navy: "Midnight", plum: "Plum", olive: "Olive", slate: "Slate", leopard: "Leopard", clouds: "Sky" };
+    const sw = el("div", { class: "swatches" }, ...Object.entries(LOS.WALLS).map(([k, v]) => el("button", {
+      class: "swatch" + (p.wall === k ? " on" : ""), title: names[k], "aria-label": names[k],
+      onclick: (e) => { p.wall = k; LOS.savePrefs(); sw.querySelectorAll(".swatch").forEach((b) => b.classList.remove("on")); e.currentTarget.classList.add("on"); } },
+      el("div", { style: { background: v === "leopard" ? "radial-gradient(circle at 30% 40%, #3a2208 0 3px, transparent 4px) 0 0/12px 12px, #d9a441" :
+        v === "clouds" ? "linear-gradient(#3a7bd5, #9cc9f5)" : v } }))));
+    const large = el("input", { type: "checkbox", checked: p.large, onchange: () => { p.large = large.checked; LOS.savePrefs(); } });
+    const boot = el("input", { type: "checkbox", checked: p.boot, onchange: () => { p.boot = boot.checked; LOS.savePrefs(); } });
+    return LOS.WM.open({ id: "display", title: "Display Properties", icon: "display", width: 420, resizable: false,
+      body: el("div", {}, el("fieldset", {}, el("legend", { text: "Wallpaper" }), sw),
+        el("fieldset", {}, el("legend", { text: "Comfort" }),
+          el("div", {}, el("label", {}, large, "Large text (easier to read)")),
+          el("div", { style: { marginTop: "6px" } }, el("label", {}, boot, "Show the start-up screen"))),
+        el("div", { class: "buttons" }, el("button", { class: "btn default", text: "OK", onclick: () => LOS.WM.get("display").close() }))) });
+  }
+
+  function openSounds() {
+    if (LOS.WM.get("sounds")) return LOS.WM.get("sounds").restore();
+    const p = LOS.prefs;
+    const on = el("input", { type: "checkbox", checked: p.sound, onchange: () => { p.sound = on.checked; LOS.savePrefs(); } });
+    return LOS.WM.open({ id: "sounds", title: "Sounds", icon: "sound", width: 360, resizable: false,
+      body: el("div", {}, el("label", {}, on, "Play sounds"),
+        el("div", { class: "row", style: { marginTop: "10px" } }, ...["start", "done", "ding", "error"].map((s) =>
+          el("button", { class: "btn small", text: "▶ " + s, onclick: () => LOS.sound(s) }))),
+        el("div", { class: "buttons" }, el("button", { class: "btn default", text: "OK", onclick: () => LOS.WM.get("sounds").close() }))) });
+  }
+
+  // ---------------------------------------------------------------- coming soon
+  const soon = {
+    trends: ["Trends", "trends", "See what's selling on Etsy right now, so you know which prints to make next."],
+    studio: ["Design Studio", "studio", "Create new artwork ideas with AI, ready to turn into prints."],
+    orders: ["Orders", "orders", "Send orders straight to your print partner and track them."],
+  };
+  for (const [id, [title, ic, text]] of Object.entries(soon)) {
+    LOS.register(id, { title, icon: ic, desktop: true, soon: true, open: () => LOS.WM.get(id) ? LOS.WM.get(id).restore() :
+      LOS.WM.open({ id, title, icon: ic, width: 400, resizable: false,
+        body: el("div", {}, el("div", { class: "msg" }, iconEl(ic), el("div", {},
+          el("p", { html: `<b>${LOS.h(title)}</b> is coming soon.` }), el("p", { text }))),
+          el("div", { class: "buttons" }, el("button", { class: "btn default", text: "OK", onclick: () => LOS.WM.get(id).close() }))) }) });
+  }
+
+  // ---------------------------------------------------------------- Help
+  const TOPICS = {
+    start: ["Getting started", [
+      "LeopardOS works on a copy of your shop. Download your shop (My Shop > File > Download my shop again), make your changes, then send them from Review Changes.",
+      "Nothing goes to Etsy until you click Send in Review Changes, and you always see the changes first.",
+      "First time? Open Control Panel > Etsy Connection to add your Etsy app keys and sign in."]],
+    shop: ["My Shop", [
+      "Every listing is a row. Click a row to select it; Ctrl+click (Cmd+click on a Mac) or Shift+click to select several; use the tick boxes too.",
+      "Double-click a listing (or press Enter) to open it and change its title, description, tags, section, prices and stock.",
+      "Press F2 to rename a listing's title right in the list.",
+      "A red ✎ means the listing has changes you haven't sent yet. A yellow ⚠ means something needs fixing before Etsy will accept it."]],
+    bulk: ["Changing many listings at once", [
+      "Select listings in My Shop, then use the toolbar or the Actions menu: change prices (by %, by £, or to an exact price, with rounding), set stock, find and replace, add or remove tags, add text to descriptions, move to a section, hide or make live.",
+      "Each one shows a preview of exactly what will change before anything is added."]],
+    send: ["Review and send", [
+      "Review Changes lists every change, old value crossed out and new value in green. Click undo to drop a single change.",
+      "Problems (for example a title that's too long) are listed at the top with a Fix button. They're skipped until fixed.",
+      "If a listing was changed on Etsy after your download, it's skipped so the newer change isn't overwritten. Download your shop again and redo it."]],
+    add: ["Adding listings", [
+      "Open Add Listings. Pick an existing listing as a template: the new listings copy its sizes, prices, shipping and print partner.",
+      "Drop in photos (one new listing per photo), add titles, descriptions and tags, then create them. They're made as drafts, which cost nothing until you publish them."]],
+    delete: ["Deleting", [
+      "Select listings in My Shop and choose Delete. You'll be offered Hide instead, which keeps the listing so you can bring it back.",
+      "To delete for good, type the confirmation shown (for example DELETE 3). Deleted listings can't be restored on Etsy."]],
+    trouble: ["If something goes wrong", [
+      "Every action is recorded in History. Failed changes stay in Review Changes so you can try again.",
+      "If Etsy says your sign-in has expired, open Control Panel > Etsy Connection and sign in again.",
+      "If you see 'Something unexpected went wrong', send the problem report (in History, or the logs folder) to whoever set this up for you."]],
+  };
+  LOS.register("help", { title: "Help", icon: "help", start: true, open: openHelp });
+  function openHelp(topic) {
+    const existing = LOS.WM.get("help");
+    if (existing) { existing.restore(); if (typeof topic === "string") existing.show(topic); return existing; }
+    const list = el("div", { class: "listview", style: { flex: "0 0 200px" } });
+    const text = el("div", { class: "sunken selectable", style: { flex: "1", padding: "10px 14px", overflow: "auto", lineHeight: "1.5" } });
+    const show = (k) => {
+      const [title, paras] = TOPICS[k] || TOPICS.start;
+      text.replaceChildren(el("h2", { text: title, style: { marginTop: "0" } }), ...paras.map((p) => el("p", { text: p })));
+      list.querySelectorAll("tr").forEach((tr) => tr.classList.toggle("sel", tr.dataset.k === k));
+    };
+    list.append(el("table", {}, el("tbody", {}, ...Object.entries(TOPICS).map(([k, [t]]) =>
+      el("tr", { "data-k": k, tabindex: "0", onclick: () => show(k), onkeydown: (e) => { if (e.key === "Enter") show(k); } },
+        el("td", { html: icon("help") + " " + LOS.h(t) }))))));
+    const w = LOS.WM.open({ id: "help", title: "LeopardOS Help", icon: "help", width: 680, height: 440,
+      body: el("div", { style: { display: "flex", gap: "6px", flex: "1", minHeight: "0" } }, list, text) });
+    w.show = show;
+    show(typeof topic === "string" ? topic : "start");
+    return w;
+  }
+
+  LOS.register("about", { title: "About LeopardOS", icon: "paw", open: () => LOS.msgBox({ title: "About LeopardOS", icon: "paw",
+    html: "<p style='font-size:1.4em;margin:0 0 6px'><b>Leopard<span style='color:#c8860a'>OS</span> 97</b></p>" +
+      "<p>Bulk Listing Edition, made for TheLeopardsPrints.</p>" +
+      `<p>Listings available: ${LOS.h(LOS.state?.listing_count ?? 0)}<br>Mode: ${LOS.state?.demo ? "practice (pretend shop)" : "your real Etsy shop"}</p>` +
+      "<p class='hint'>Edits are saved on this computer and only sent to Etsy when you say so.</p>" }) });
+
+  // ---------------------------------------------------------------- Shut Down
+  LOS.register("shutdown", { title: "Shut Down", icon: "shutdown", open: async () => {
+    const r1 = el("input", { type: "radio", name: "sd", checked: true });
+    const r2 = el("input", { type: "radio", name: "sd" });
+    const ans = await LOS.msgBox({ title: "Shut Down LeopardOS", icon: "shutdown", buttons: ["OK", "Cancel"], cancel: "Cancel",
+      body: el("div", {}, el("p", { text: "What do you want to do?" }),
+        el("div", {}, el("label", {}, r1, "Shut down LeopardOS")), el("div", { style: { marginTop: "4px" } }, el("label", {}, r2, "Restart LeopardOS")),
+        LOS.state?.pending_listings ? el("p", { class: "hint", text: "Your unsent changes are kept. They'll be waiting next time." }) : null) });
+    if (ans !== "OK") return;
+    if (r2.checked) { sessionStorage.removeItem("leopardos-booted"); return location.reload(); }
+    LOS.sound("bye");
+    try { await LOS.api("/api/quit", {}); } catch (e) { /* already gone */ }
+    document.body.replaceChildren(el("div", { id: "goodbye" },
+      el("p", { html: "LeopardOS has shut down.<br>It's now safe to close this browser tab." })));
+  } });
+
+  // ---------------------------------------------------------------- start-up
+  LOS.on("ready", async (st) => {
+    if (!st) return LOS.error(new Error("LeopardOS couldn't start its helper program."));
+    if (!st.configured || !st.signed_in) {
+      openConnection();
+      LOS.msgBox({ title: "Welcome to LeopardOS", icon: "paw",
+        text: "Welcome! To get started, connect LeopardOS to your Etsy shop: add your Etsy app keys, then sign in." });
+      return;
+    }
+    if (!st.exported_at) {
+      const ans = await LOS.msgBox({ title: "Welcome to LeopardOS", icon: "paw",
+        text: (st.demo ? "You're in practice mode, with a pretend shop of 447 listings. Nothing you do here touches the real Etsy.\n\n" : "") +
+          "First, download your shop so LeopardOS has a copy to work on. It takes about 2 minutes.",
+        buttons: ["Download my shop", "Later"] });
+      if (ans === "Download my shop") await LOS.downloadShop();
+    }
+    LOS.open("shop");
+    if (st.demo && !sessionStorage.getItem("leopardos-demo-tip")) {
+      sessionStorage.setItem("leopardos-demo-tip", "1");
+      LOS.msgBox({ title: "Practice mode", icon: "info",
+        text: "This is a pretend shop, so play as much as you like: change prices, send changes, add and delete listings. Nothing touches the real Etsy." });
+    }
+  });
+})();
