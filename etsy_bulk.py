@@ -116,6 +116,10 @@ def api_key_header(cfg):
 
 
 def save_tokens(tok):
+    # The access token starts "<user_id>." on first sign-in. Remember the user id,
+    # because Etsy's docs suggest refreshed tokens may not carry it.
+    if "user_id" not in tok and "." in tok.get("access_token", ""):
+        tok["user_id"] = tok["access_token"].split(".")[0]
     tok["expires_at"] = time.time() + int(tok.get("expires_in", 3600)) - 60
     with open(TOKEN_FILE, "w", encoding="utf-8") as f:
         json.dump(tok, f, indent=2)
@@ -240,7 +244,10 @@ class Etsy:
             "refresh_token": self.tok["refresh_token"]})
         if r.status_code != 200:
             sys.exit(f"Your Etsy sign-in has expired. To sign in again, {hint('auth')}.")
-        self.tok = r.json()
+        new = r.json()
+        if self.tok.get("user_id") or "." in self.tok.get("access_token", ""):
+            new.setdefault("user_id", self.user_id)
+        self.tok = new
         save_tokens(self.tok)
 
     def call(self, method, path, **kw):
@@ -285,7 +292,7 @@ class Etsy:
 
     @property
     def user_id(self):
-        return self.tok["access_token"].split(".")[0]
+        return str(self.tok.get("user_id") or self.tok["access_token"].split(".")[0])
 
     @property
     def shop_id(self):

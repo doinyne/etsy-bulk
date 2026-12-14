@@ -127,10 +127,11 @@ class FakeEtsy:
         self._next += 1
         return self._next
 
-    def new_tokens(self, expires_in=3600):
+    def new_tokens(self, expires_in=3600, with_user_id=True):
         """Issue a fresh access/refresh token pair (old access token stops working)."""
         self._token_n += 1
-        self.access_token = f"{self.user_id}.access-{self._token_n}"
+        prefix = f"{self.user_id}." if with_user_id else ""
+        self.access_token = f"{prefix}access-{self._token_n}"
         self.refresh_token = f"refresh-{self._token_n}"
         return {"access_token": self.access_token, "token_type": "Bearer",
                 "expires_in": expires_in, "refresh_token": self.refresh_token}
@@ -323,7 +324,9 @@ class FakeEtsy:
         if data.get("grant_type") == "refresh_token":
             if data.get("refresh_token") != self.refresh_token:
                 return FakeResponse(400, {"error": "invalid_grant"})
-            return FakeResponse(200, self.new_tokens())
+            # ASSUMPTION: Etsy's auth docs say the "<user_id>." prefix comes with the
+            # authorization-code grant, so refreshed tokens here go without it.
+            return FakeResponse(200, self.new_tokens(with_user_id=False))
         if data.get("grant_type") == "authorization_code":
             state = str(data.get("code", "")).replace("auth-code-", "", 1)
             challenge = self._pkce.pop(state, None)
