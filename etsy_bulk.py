@@ -1,0 +1,1167 @@
+#!/usr/bin/env python3
+"""
+etsy_bulk.py - bulk edit and bulk create Etsy listings from spreadsheets.
+
+Commands:
+  python etsy_bulk.py auth      Sign in to Etsy once (opens your browser)
+  python etsy_bulk.py export    Download every listing into listings.csv + variations.csv
+  python etsy_bulk.py apply     Show what would change on Etsy (a dry run, nothing is sent)
+  python etsy_bulk.py apply --go     Actually send those changes to Etsy
+  python etsy_bulk.py create    Show which new listings would be made from new_listings.csv
+  python etsy_bulk.py create --go    Actually create them (as drafts)
+  python etsy_bulk.py delete    Show which listings in delete_listings.csv would be deleted
+  python etsy_bulk.py delete --go    Permanently delete them (asks you to type a confirmation)
+  python etsy_bulk.py           A simple numbered menu (what the packaged app shows)
+
+See README.md for the full walkthrough.
+"""
+import argparse
+import base64
+import csv
+import hashlib
+import http.server
+import json
+import os
+import secrets
+import sys
+import threading
+import time
+import urllib.parse
+import webbrowser
+from datetime import datetime
+
+import requests
+
+def set_workdir(path):
+    """Point every file the tool reads and writes at one folder (tests use this too)."""
+    global HERE, CONFIG_FILE, TOKEN_FILE, BACKUP_DIR, SNAPSHOT_FILE, LISTINGS_CSV
+    global VARIATIONS_CSV, NEW_LISTINGS_CSV, DELETE_CSV, LOG_DIR
+    HERE = os.path.abspath(path)
+    CONFIG_FILE = os.path.join(HERE, "config.json")
+    TOKEN_FILE = os.path.join(HERE, "tokens.json")
+    BACKUP_DIR = os.path.join(HERE, "backups")
+    SNAPSHOT_FILE = os.path.join(BACKUP_DIR, "latest_export.json")
+    LISTINGS_CSV = os.path.join(HERE, "listings.csv")
+    VARIATIONS_CSV = os.path.join(HERE, "variations.csv")
+    NEW_LISTINGS_CSV = os.path.join(HERE, "new_listings.csv")
+    DELETE_CSV = os.path.join(HERE, "delete_listings.csv")
+    LOG_DIR = os.path.join(HERE, "logs")
+
+
+set_workdir(os.path.dirname(os.path.abspath(__file__)))
+
+API = "https://api.etsy.com/v3/application"
+TOKEN_URL = "https://api.etsy.com/v3/public/oauth/token"
+CONNECT_URL = "https://www.etsy.com/oauth/connect"
+SCOPES = "listings_r listings_w shops_r"
+PAUSE = 0.15  # seconds between calls; Etsy allows ~10 requests/second
+STATES = ["active", "draft", "inactive", "expired", "sold_out"]
+
+# Listing fields you can edit in listings.csv (price/quantity/SKU live in variations.csv)
+EDITABLE = ["title", "description", "tags", "materials", "section", "state",
+            "should_auto_renew", "shipping_profile_id"]
+LISTING_COLS = ["listing_id", "url", "state", "title", "description", "tags",
+                "materials", "section", "should_auto_renew", "shipping_profile_id",
+                "type", "taxonomy_id", "who_made", "when_made"]
+VARIATION_COLS = ["listing_id", "listing_title", "variation", "sku", "price",
+                  "quantity", "is_enabled"]
+NEW_COLS = ["template_listing_id", "title", "description", "tags", "section",
+            "images"]
+
+# Plain-English names for fields, used when showing changes
+LABELS = {"title": "title", "description": "description", "tags": "tags",
+          "materials": "materials", "section": "section", "state": "state",
+          "should_auto_renew": "auto-renew", "shipping_profile_id": "shipping profile",
+          "price": "price", "quantity": "quantity", "sku": "SKU",
+          "is_enabled": "available"}
+
+# Inventory fields that Etsy only lets vary by the properties listed in these keys
+ON_PROPERTY = {"price": "price_on_property", "quantity": "quantity_on_property",
+               "sku": "sku_on_property"}
+
+
+# How to do things, worded for command-line users and for the double-click menu
+MENU_MODE = False
+HINTS = {
+    "auth": ("run  python etsy_bulk.py auth", "choose 1 (Sign in to Etsy) in the menu"),
+    "export": ("run  python etsy_bulk.py export", "choose 2 (Download my shop) in the menu"),
+    "keys": ("copy config.example.json to config.json and fill in your Etsy app keystring "
+             "and shared secret", "choose 7 (Change my Etsy app keys) in the menu"),
+}
+
+
+def hint(what):
+    return HINTS[what][MENU_MODE]
+
+
+# ----------------------------------------------------------------------------
+# Config and sign-in
+# ----------------------------------------------------------------------------
+def load_config():
+    if not os.path.exists(CONFIG_FILE):
+        sys.exit(f"Your Etsy app keys aren't set up yet. To set them up, {hint('keys')}.")
+    with open(CONFIG_FILE, encoding="utf-8") as f:
+        cfg = json.load(f)
+    if not cfg.get("keystring") or "PASTE" in cfg.get("keystring", ""):
+        sys.exit(f"Your Etsy app keys aren't set up yet. To set them up, {hint('keys')}.")
+    cfg.setdefault("redirect_uri", "http://localhost:3003/oauth/redirect")
+    return cfg
+
+
+def api_key_header(cfg):
+    # Etsy's docs ask for "keystring:shared_secret" in the x-api-key header.
+    if cfg.get("shared_secret"):
+        return f"{cfg['keystring']}:{cfg['shared_secret']}"
+    return cfg["keystring"]
+
+
+def save_tokens(tok):
+    tok["expires_at"] = time.time() + int(tok.get("expires_in", 3600)) - 60
+    with open(TOKEN_FILE, "w", encoding="utf-8") as f:
+        json.dump(tok, f, indent=2)
+
+
+def cmd_auth(args):
+    cfg = load_config()
+    redirect = cfg["redirect_uri"]
+    parsed = urllib.parse.urlparse(redirect)
+    verifier = secrets.token_urlsafe(64)[:96]
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    state = secrets.token_urlsafe(16)
+    url = CONNECT_URL + "?" + urllib.parse.urlencode({
+        "response_type": "code", "redirect_uri": redirect, "scope": SCOPES,
+        "client_id": cfg["keystring"], "state": state,
+        "code_challenge": challenge, "code_challenge_method": "S256"})
+
+    result = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if "code" in q or "error" in q:
+                result.update({k: v[0] for k, v in q.items()})
+                msg = "Signed in. You can close this tab and go back to the terminal."
+                if "error" in q:
+                    msg = "Etsy said: " + q.get("error_description", q["error"])[0]
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(f"<h2>{msg}</h2>".encode())
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer((parsed.hostname, parsed.port or 80), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print("Opening Etsy in your browser. Approve access there.")
+    print("If it doesn't open, paste this link into your browser:\n\n" + url + "\n")
+    webbrowser.open(url)
+    while not result:
+        time.sleep(0.3)
+    server.shutdown()
+
+    if "error" in result:
+        sys.exit("Sign-in failed: " + result.get("error_description", result["error"]))
+    if result.get("state") != state:
+        sys.exit("Sign-in failed: the reply didn't match this request. Try again.")
+    r = requests.post(TOKEN_URL, data={
+        "grant_type": "authorization_code", "client_id": cfg["keystring"],
+        "redirect_uri": redirect, "code": result["code"],
+        "code_verifier": verifier})
+    if r.status_code != 200:
+        sys.exit(f"Couldn't get a token from Etsy ({r.status_code}): {r.text}")
+    save_tokens(r.json())
+    print("Signed in. Your login is saved in tokens.json (keep that file private).")
+
+
+# ----------------------------------------------------------------------------
+# API client
+# ----------------------------------------------------------------------------
+class EtsyError(Exception):
+    """A plain-English message for the user, plus the raw technical detail for the log."""
+
+    def __init__(self, message, detail=""):
+        super().__init__(message)
+        self.detail = detail
+
+
+def etsy_error(method, path, r):
+    try:
+        j = r.json()
+        msg = j.get("error") or j.get("message") or r.text
+    except ValueError:
+        msg = r.text
+    msg = " ".join(str(msg).split())[:300]
+    what = {
+        400: "Etsy didn't accept this",
+        401: f"Etsy didn't accept your sign-in. To sign in again, {hint('auth')}",
+        403: "Etsy says this app isn't allowed to do that (check your Etsy app is "
+             "approved and you signed in with the shop owner's account)",
+        404: "Etsy couldn't find it (it may have been deleted)",
+        409: "Etsy said something else changed this at the same moment. Try again",
+    }.get(r.status_code, f"Etsy returned an error (code {r.status_code})")
+    return EtsyError(f"{what}. Etsy's message: {msg}" if msg else what,
+                     detail=f"{method} {path} -> {r.status_code}: {r.text[:1000]}")
+
+
+def log_detail(e):
+    """What to write in the log's detail column for an error."""
+    return f"{e} [{e.detail}]" if getattr(e, "detail", "") else str(e)
+
+
+def pause(seconds):
+    """Wait between API calls (tests swap this out so they don't really wait)."""
+    time.sleep(seconds)
+
+
+class Etsy:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        if not os.path.exists(TOKEN_FILE):
+            sys.exit(f"You're not signed in to Etsy yet. To sign in, {hint('auth')}.")
+        with open(TOKEN_FILE, encoding="utf-8") as f:
+            self.tok = json.load(f)
+        self.s = requests.Session()
+        self._shop_id = cfg.get("shop_id")
+
+    def _refresh(self):
+        r = requests.post(TOKEN_URL, data={
+            "grant_type": "refresh_token", "client_id": self.cfg["keystring"],
+            "refresh_token": self.tok["refresh_token"]})
+        if r.status_code != 200:
+            sys.exit(f"Your Etsy sign-in has expired. To sign in again, {hint('auth')}.")
+        self.tok = r.json()
+        save_tokens(self.tok)
+
+    def call(self, method, path, **kw):
+        # A POST that fails part-way may still have gone through on Etsy (e.g. a
+        # draft got created), so only retry it when Etsy clearly didn't process it.
+        safe_to_retry = method != "POST"
+        last = None
+        for attempt in range(5):
+            if time.time() > self.tok.get("expires_at", 0):
+                self._refresh()
+            headers = {"x-api-key": api_key_header(self.cfg),
+                       "Authorization": "Bearer " + self.tok["access_token"]}
+            url = path if path.startswith("http") else API + path
+            for f in (kw.get("files") or {}).values():  # rewind uploads before a retry
+                fh = f[1] if isinstance(f, tuple) else f
+                if hasattr(fh, "seek"):
+                    fh.seek(0)
+            try:
+                r = self.s.request(method, url, headers=headers, timeout=60, **kw)
+            except requests.RequestException as e:
+                last = EtsyError("Couldn't reach Etsy. Check your internet connection",
+                                 detail=f"{method} {path}: {e!r}")
+                if not safe_to_retry:
+                    raise last
+                pause(2 * (attempt + 1))
+                continue
+            finally:
+                pause(PAUSE)
+            if r.status_code == 401 and attempt == 0:
+                self._refresh()
+                continue
+            if r.status_code == 429 or (r.status_code >= 500 and safe_to_retry):
+                last = etsy_error(method, path, r)
+                pause(2 * (attempt + 1))
+                continue
+            if r.status_code >= 400:
+                raise etsy_error(method, path, r)
+            return r.json() if r.content else {}
+        raise EtsyError("Etsy kept refusing or timing out (too many requests, or Etsy "
+                        "is having problems). Wait a few minutes and try again",
+                        detail=last.detail if last else "")
+
+    @property
+    def user_id(self):
+        return self.tok["access_token"].split(".")[0]
+
+    @property
+    def shop_id(self):
+        if not self._shop_id:
+            shop = self.call("GET", f"/users/{self.user_id}/shops")
+            if "results" in shop:
+                shop = shop["results"][0]
+            self._shop_id = shop["shop_id"]
+        return self._shop_id
+
+    def all_listings(self):
+        out = {}
+        for st in STATES:
+            offset = 0
+            while True:
+                page = self.call("GET", f"/shops/{self.shop_id}/listings",
+                                 params={"state": st, "limit": 100, "offset": offset})
+                for l in page.get("results", []):
+                    out[l["listing_id"]] = l
+                offset += 100
+                if offset >= page.get("count", 0):
+                    break
+        return list(out.values())
+
+    def sections(self):
+        res = self.call("GET", f"/shops/{self.shop_id}/sections").get("results", [])
+        return {s["shop_section_id"]: s["title"] for s in res}
+
+    def inventory(self, listing_id):
+        return self.call("GET", f"/listings/{listing_id}/inventory")
+
+
+# ----------------------------------------------------------------------------
+# Helpers
+# ----------------------------------------------------------------------------
+def money(p):
+    """Etsy returns prices as {amount, divisor, currency_code}."""
+    if isinstance(p, dict):
+        return round(p["amount"] / p["divisor"], 2)
+    return round(float(p), 2)
+
+
+def variation_key(product):
+    parts = []
+    for pv in product.get("property_values", []):
+        parts.append(f"{pv.get('property_name', '')}: {', '.join(pv.get('values', []))}")
+    return " | ".join(parts)
+
+
+def inventory_to_put_body(inv):
+    """Turn a GET inventory response into a valid PUT body."""
+    products = []
+    for p in inv["products"]:
+        if p.get("is_deleted"):
+            continue
+        offerings = []
+        for o in p["offerings"]:
+            if o.get("is_deleted"):
+                continue
+            off = {"price": money(o["price"]), "quantity": int(o["quantity"]),
+                   "is_enabled": bool(o["is_enabled"])}
+            if o.get("readiness_state_id"):
+                off["readiness_state_id"] = o["readiness_state_id"]
+            offerings.append(off)
+        products.append({
+            "sku": p.get("sku") or "",
+            "property_values": [{
+                "property_id": pv["property_id"],
+                "value_ids": pv.get("value_ids", []),
+                "scale_id": pv.get("scale_id"),
+                "property_name": pv.get("property_name"),
+                "values": pv.get("values", []),
+            } for pv in p.get("property_values", [])],
+            "offerings": offerings,
+        })
+    body = {"products": products}
+    for k in ["price_on_property", "quantity_on_property", "sku_on_property",
+              "readiness_state_on_property"]:
+        if k in inv and inv[k] is not None:
+            body[k] = inv[k]
+    return body
+
+
+def live_products(inv):
+    return [p for p in inv.get("products", []) if not p.get("is_deleted")]
+
+
+def first_offering(product):
+    return next((o for o in product.get("offerings", []) if not o.get("is_deleted")), None)
+
+
+def check_on_property(inv, changes):
+    """Etsy rejects an inventory where e.g. the price differs between sizes but the
+    listing says prices don't vary by size. Returns a plain-English problem or None."""
+    products = live_products(inv)
+    edited = {f for ch in changes.values() for f in ch}
+    for field, flag in ON_PROPERTY.items():
+        if field not in edited:
+            continue
+        props = set(inv.get(flag) or [])
+        groups = {}
+        for p in products:
+            o = first_offering(p)
+            if not o:
+                continue
+            ch = changes.get(variation_key(p), {})
+            if field in ch:
+                val = ch[field]
+            elif field == "price":
+                val = money(o["price"])
+            elif field == "quantity":
+                val = int(o["quantity"])
+            else:
+                val = p.get("sku") or ""
+            group = tuple(sorted((pv["property_id"], tuple(pv.get("values", [])))
+                                 for pv in p.get("property_values", [])
+                                 if pv["property_id"] in props))
+            groups.setdefault(group, set()).add(val)
+        if any(len(vals) > 1 for vals in groups.values()):
+            label = LABELS[field]
+            if not props:
+                return (f"this listing has one {label} for all its options, so every row "
+                        f"of it in variations.csv needs the same {label}. To give options "
+                        f"different {label}s, turn that on for the listing on Etsy, then export again")
+            names = sorted({pv.get("property_name", "")
+                            for p in products for pv in p.get("property_values", [])
+                            if pv["property_id"] in props})
+            return (f"on this listing the {label} only changes with {' and '.join(names)}, "
+                    f"so rows with the same {' and '.join(names)} need the same {label}")
+    return None
+
+
+def parse_price(s):
+    s = str(s or "").replace("£", "").replace(",", "").strip()
+    return round(float(s), 2)  # ValueError if not a number
+
+
+def parse_quantity(s):
+    q = float(str(s or "").replace(",", "").strip())  # ValueError if not a number
+    if q != int(q):
+        raise ValueError
+    return int(q)
+
+
+def shown(v, width=60):
+    """A short, readable version of a value for the change preview."""
+    if isinstance(v, bool):
+        v = "yes" if v else "no"
+    elif isinstance(v, list):
+        v = ", ".join(map(str, v))
+    v = " ".join(str(v).split())
+    if not v:
+        return "(empty)"
+    return v if len(v) <= width else v[:width - 3] + "..."
+
+
+def norm_text(v):
+    return str(v if v is not None else "").replace("\r\n", "\n").strip()
+
+
+def with_inventory_changes(body, changes):
+    """A copy of a PUT inventory body with the variations.csv changes applied."""
+    body = json.loads(json.dumps(body))
+    for p in body["products"]:
+        ch = changes.get(variation_key(p))
+        if not ch:
+            continue
+        if "sku" in ch:
+            p["sku"] = ch["sku"]
+        for o in p["offerings"]:
+            for f in ("price", "quantity", "is_enabled"):
+                if f in ch:
+                    o[f] = ch[f]
+    return body
+
+
+def norm_list(s):
+    return [t.strip() for t in str(s or "").split(",") if t.strip()]
+
+
+def norm_bool(s):
+    return str(s).strip().lower() in ("true", "yes", "1", "y")
+
+
+def listing_row(l, sections):
+    return {
+        "listing_id": l["listing_id"],
+        "url": l.get("url", ""),
+        "state": l.get("state", ""),
+        "title": l.get("title", ""),
+        "description": l.get("description", ""),
+        "tags": ", ".join(l.get("tags") or []),
+        "materials": ", ".join(l.get("materials") or []),
+        "section": sections.get(l.get("shop_section_id"), ""),
+        "should_auto_renew": l.get("should_auto_renew", ""),
+        "shipping_profile_id": l.get("shipping_profile_id") or "",
+        "type": l.get("listing_type") or l.get("type", ""),
+        "taxonomy_id": l.get("taxonomy_id", ""),
+        "who_made": l.get("who_made", ""),
+        "when_made": l.get("when_made", ""),
+    }
+
+
+def variation_rows(l, inv):
+    rows = []
+    for p in inv.get("products", []):
+        if p.get("is_deleted"):
+            continue
+        o = next((o for o in p["offerings"] if not o.get("is_deleted")), None)
+        if not o:
+            continue
+        rows.append({
+            "listing_id": l["listing_id"], "listing_title": l.get("title", "")[:60],
+            "variation": variation_key(p), "sku": p.get("sku") or "",
+            "price": f"{money(o['price']):.2f}", "quantity": o["quantity"],
+            "is_enabled": o["is_enabled"],
+        })
+    return rows
+
+
+def read_csv(path):
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(path, cols, rows):
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def validate_listing(title, tags):
+    problems = []
+    if len(title) > 140:
+        problems.append(f"title is {len(title)} characters (Etsy max is 140)")
+    if len(tags) > 13:
+        problems.append(f"{len(tags)} tags (Etsy max is 13)")
+    for t in tags:
+        if len(t) > 20:
+            problems.append(f"tag '{t}' is over 20 characters")
+    return problems
+
+
+def open_log(name):
+    os.makedirs(LOG_DIR, exist_ok=True)
+    path = os.path.join(LOG_DIR, f"{name}_{datetime.now():%Y-%m-%d_%H%M%S}.csv")
+    f = open(path, "w", newline="", encoding="utf-8-sig", buffering=1)  # line-buffered: survives a crash
+    w = csv.writer(f)
+    w.writerow(["listing_id", "what", "result", "detail"])
+    return path, f, w
+
+
+# ----------------------------------------------------------------------------
+# export
+# ----------------------------------------------------------------------------
+def cmd_export(args):
+    etsy = Etsy(load_config())
+    print(f"Shop ID: {etsy.shop_id}. Downloading listings...")
+    listings = etsy.all_listings()
+    sections = etsy.sections()
+    print(f"Found {len(listings)} listings. Downloading prices and variations "
+          f"(about {len(listings) * PAUSE / 60 + 1:.0f} min)...")
+    inventories = {}
+    for i, l in enumerate(listings, 1):
+        try:
+            inventories[str(l["listing_id"])] = etsy.inventory(l["listing_id"])
+        except EtsyError as e:
+            print(f"  ! couldn't download prices for listing {l['listing_id']}, so its "
+                  f"sizes won't be in variations.csv. {e}")
+        if i % 50 == 0:
+            print(f"  {i}/{len(listings)}")
+
+    listings.sort(key=lambda l: (l.get("state") != "active", l.get("title", "")))
+    lrows = [listing_row(l, sections) for l in listings]
+    vrows = []
+    for l in listings:
+        inv = inventories.get(str(l["listing_id"]))
+        if inv:
+            vrows += variation_rows(l, inv)
+
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    snap = {"exported_at": datetime.now().isoformat(), "shop_id": etsy.shop_id,
+            "sections": {str(k): v for k, v in sections.items()},
+            "listings": {str(l["listing_id"]): l for l in listings},
+            "inventories": inventories}
+    stamped = os.path.join(BACKUP_DIR, f"export_{datetime.now():%Y-%m-%d_%H%M%S}.json")
+    for p in (SNAPSHOT_FILE, stamped):
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(snap, f)
+
+    write_csv(LISTINGS_CSV, LISTING_COLS, lrows)
+    write_csv(VARIATIONS_CSV, VARIATION_COLS, vrows)
+    if not os.path.exists(NEW_LISTINGS_CSV):
+        write_csv(NEW_LISTINGS_CSV, NEW_COLS, [])
+    print(f"\nDone.\n  listings.csv    {len(lrows)} listings (titles, descriptions, tags, sections...)"
+          f"\n  variations.csv  {len(vrows)} rows (price, quantity, SKU for every size/option)"
+          f"\n  backup saved in {os.path.relpath(stamped, HERE)}")
+
+
+# ----------------------------------------------------------------------------
+# apply
+# ----------------------------------------------------------------------------
+def plan_changes(snap):
+    """Compare the edited CSVs with the last export. Returns (listing_changes, inv_changes, problems)."""
+    sections = snap["sections"]
+    name_to_section = {v.strip().lower(): int(k) for k, v in sections.items()}
+    listing_changes, problems = {}, []
+
+    for row in read_csv(LISTINGS_CSV):
+        lid = str(row.get("listing_id", "")).strip()
+        if not lid:
+            continue
+        old = snap["listings"].get(lid)
+        if not old:
+            problems.append(f"{lid}: not in the last export (new listings go in new_listings.csv)")
+            continue
+        before = listing_row(old, {int(k): v for k, v in sections.items()})
+        ch = {}
+        for f in EDITABLE:
+            if f not in row:
+                continue
+            new_v, old_v = row[f], before[f]
+            if f in ("tags", "materials"):
+                if norm_list(new_v) != norm_list(old_v):
+                    ch[f] = norm_list(new_v)
+            elif f == "should_auto_renew":
+                if norm_bool(new_v) != norm_bool(old_v):
+                    ch[f] = norm_bool(new_v)
+            elif f == "section":
+                if new_v.strip() != str(old_v).strip():
+                    if new_v.strip() and new_v.strip().lower() not in name_to_section:
+                        problems.append(f"{lid}: section '{new_v}' doesn't exist in your shop "
+                                        f"(create it on Etsy first)")
+                        continue
+                    ch["shop_section_id"] = name_to_section.get(new_v.strip().lower(), 0)
+            elif f == "state":
+                nv = new_v.strip().lower()
+                if nv != str(old_v).strip().lower():
+                    if nv not in ("active", "inactive"):
+                        problems.append(f"{lid}: state can only be changed to active or inactive")
+                        continue
+                    ch["state"] = nv
+            else:
+                if str(new_v).replace("\r\n", "\n").strip() != str(old_v).replace("\r\n", "\n").strip():
+                    ch[f] = new_v.replace("\r\n", "\n").strip()
+        if ch:
+            t = ch.get("title", before["title"])
+            tg = ch.get("tags", norm_list(before["tags"]))
+            bad = validate_listing(t, tg)
+            if bad:
+                problems.append(f"{lid}: " + "; ".join(bad))
+                continue
+            listing_changes[lid] = ch
+
+    inv_changes = {}
+    if os.path.exists(VARIATIONS_CSV):
+        for row in read_csv(VARIATIONS_CSV):
+            lid = str(row.get("listing_id", "")).strip()
+            inv = snap["inventories"].get(lid)
+            if not lid or not inv:
+                continue
+            key = (row.get("variation") or "").strip()
+            label = f"{lid} [{key or 'no options'}]"
+            prod = next((p for p in live_products(inv) if variation_key(p) == key), None)
+            o = first_offering(prod) if prod else None
+            if not o:
+                problems.append(f"{label}: this size/option wasn't found. Add or remove "
+                                f"sizes on Etsy itself, then export again")
+                continue
+            ch = {}
+            try:
+                price = parse_price(row.get("price"))
+            except ValueError:
+                problems.append(f"{label}: price '{row.get('price')}' isn't a number")
+                continue
+            try:
+                qty = parse_quantity(row.get("quantity"))
+            except ValueError:
+                problems.append(f"{label}: quantity '{row.get('quantity')}' isn't a whole number")
+                continue
+            if price != money(o["price"]):
+                if price < 0.20:
+                    problems.append(f"{label}: price {price:.2f} is below Etsy's minimum of 0.20")
+                    continue
+                ch["price"] = price
+            if qty != int(o["quantity"]):
+                if not 0 <= qty <= 999:
+                    problems.append(f"{label}: quantity {qty} must be between 0 and 999")
+                    continue
+                ch["quantity"] = qty
+            if (row.get("sku") or "").strip() != (prod.get("sku") or ""):
+                ch["sku"] = (row.get("sku") or "").strip()
+            if "is_enabled" in row and norm_bool(row["is_enabled"]) != bool(o["is_enabled"]):
+                ch["is_enabled"] = norm_bool(row["is_enabled"])
+            if ch:
+                inv_changes.setdefault(lid, {})[key] = ch
+
+    for lid in list(inv_changes):
+        bad = check_on_property(snap["inventories"][lid], inv_changes[lid])
+        if bad:
+            problems.append(f"{lid}: price/quantity/SKU changes skipped, because {bad}")
+            del inv_changes[lid]
+    return listing_changes, inv_changes, problems
+
+
+def change_field(api_key):
+    """The listings.csv column that an API change key came from."""
+    return "section" if api_key == "shop_section_id" else api_key
+
+
+def cmd_apply(args):
+    if not os.path.exists(SNAPSHOT_FILE):
+        sys.exit(f"First download your shop: {hint('export')}.")
+    with open(SNAPSHOT_FILE, encoding="utf-8") as f:
+        snap = json.load(f)
+    listing_changes, inv_changes, problems = plan_changes(snap)
+
+    secmap = {int(k): v for k, v in snap["sections"].items()}
+    if not getattr(args, "previewed", False):
+        show_apply_preview(snap, secmap, listing_changes, inv_changes, problems)
+    if not listing_changes and not inv_changes:
+        print("Nothing to change.")
+        return 0
+    if not args.go:
+        if not MENU_MODE:
+            print("\nThis was a dry run. Nothing was sent to Etsy.\n"
+                  "When it looks right, run:  python etsy_bulk.py apply --go")
+        return len(listing_changes) + len(inv_changes)
+    _send_changes(snap, secmap, listing_changes, inv_changes)
+
+
+def show_apply_preview(snap, secmap, listing_changes, inv_changes, problems):
+    print(f"Comparing your spreadsheets with the export from "
+          f"{snap['exported_at'][:16].replace('T', ' ')}\n")
+    for lid, ch in listing_changes.items():
+        before = listing_row(snap["listings"][lid], secmap)
+        print(f"  {lid}  {shown(before['title'], 50)}")
+        for k, v in ch.items():
+            f = change_field(k)
+            new = (secmap.get(v) or "(no section)") if f == "section" else v
+            print(f"      {LABELS[f]}: {shown(before[f])}  ->  {shown(new)}")
+    for lid, vs in inv_changes.items():
+        inv = snap["inventories"][lid]
+        print(f"  {lid}  {shown(snap['listings'][lid]['title'], 50)}")
+        for key, ch in vs.items():
+            p = next(p for p in live_products(inv) if variation_key(p) == key)
+            o = first_offering(p)
+            old = {"price": f"{money(o['price']):.2f}", "quantity": o["quantity"],
+                   "sku": p.get("sku") or "", "is_enabled": bool(o["is_enabled"])}
+            parts = [f"{LABELS[f]} {shown(old[f], 30)} -> "
+                     f"{shown(f'{v:.2f}' if f == 'price' else v, 30)}"
+                     for f, v in ch.items()]
+            print(f"      [{key or 'no options'}] " + ", ".join(parts))
+    activations = sum(1 for c in listing_changes.values() if c.get("state") == "active")
+    print(f"\n{len(listing_changes)} listings with detail changes, "
+          f"{len(inv_changes)} listings with price/quantity/SKU changes.")
+    if activations:
+        print(f"Note: {activations} listing(s) will be set to active. Etsy charges its "
+              f"listing fee when a listing is activated.")
+    if problems:
+        print(f"\n{len(problems)} row(s) will be SKIPPED:")
+        for p in problems:
+            print("  - " + p)
+
+
+def _send_changes(snap, secmap, listing_changes, inv_changes):
+    etsy = Etsy(load_config())
+    log_path, logf, log = open_log("apply")
+    ok = fail = done = 0
+    for lid, ch in listing_changes.items():
+        fields = [change_field(k) for k in ch]
+        try:
+            # Don't overwrite edits made on Etsy since the export, and don't resend
+            # changes that already went through on an earlier run.
+            live = etsy.call("GET", f"/listings/{lid}")
+            now = listing_row(live, secmap)
+            then = listing_row(snap["listings"][lid], secmap)
+            moved, todo = [], {}
+            for k, v in ch.items():
+                f = change_field(k)
+                wanted = (secmap.get(v, "") if f == "section" else
+                          ", ".join(v) if isinstance(v, list) else v)
+                if norm_text(now[f]) == norm_text(wanted):
+                    continue  # already done
+                if norm_text(now[f]) != norm_text(then[f]):
+                    moved.append(LABELS[f])
+                todo[k] = v
+            if moved:
+                raise EtsyError(f"the {', '.join(moved)} was changed on Etsy since your "
+                                f"export, so this listing was skipped to avoid overwriting "
+                                f"it. Export again and redo this one")
+            if not todo:
+                log.writerow([lid, "details: " + ", ".join(fields), "already done", ""])
+                done += 1
+                continue
+            data = {k: (",".join(v) if isinstance(v, list) else
+                        ("true" if v is True else "false" if v is False else v))
+                    for k, v in todo.items()}
+            etsy.call("PATCH", f"/shops/{etsy.shop_id}/listings/{lid}", data=data)
+            log.writerow([lid, "details: " + ", ".join(change_field(k) for k in todo), "ok",
+                          json.dumps(todo, ensure_ascii=False)])
+            ok += 1
+        except EtsyError as e:
+            log.writerow([lid, "details: " + ", ".join(fields), "FAILED", log_detail(e)])
+            print(f"  ! {lid}: {e}")
+            fail += 1
+    for lid, vs in inv_changes.items():
+        try:
+            live = inventory_to_put_body(etsy.inventory(lid))
+            then = inventory_to_put_body(snap["inventories"][lid])
+            wanted = with_inventory_changes(then, vs)
+            if live == wanted:
+                log.writerow([lid, "price/qty/sku", "already done", ""])
+                done += 1
+                continue
+            if live != then:
+                raise EtsyError("prices or sizes were changed on Etsy since your export, "
+                                "so this listing was skipped to avoid overwriting them. "
+                                "Export again and redo this one")
+            etsy.call("PUT", f"/listings/{lid}/inventory", json=wanted)
+            log.writerow([lid, "price/qty/sku", "ok", json.dumps(vs, ensure_ascii=False)])
+            ok += 1
+        except EtsyError as e:
+            log.writerow([lid, "price/qty/sku", "FAILED", log_detail(e)])
+            print(f"  ! {lid}: {e}")
+            fail += 1
+    logf.close()
+    already = f", {done} were already done on an earlier run" if done else ""
+    print(f"\nFinished: {ok} updates succeeded, {fail} failed{already}. "
+          f"Log: {os.path.relpath(log_path, HERE)}")
+    print(f"Before your next round of edits, download your shop again: {hint('export')}.")
+
+
+# ----------------------------------------------------------------------------
+# create
+# ----------------------------------------------------------------------------
+def cmd_create(args):
+    if not os.path.exists(NEW_LISTINGS_CSV):
+        write_csv(NEW_LISTINGS_CSV, NEW_COLS, [])
+        sys.exit("Made an empty new_listings.csv. Fill it in, then run this again.")
+    rows = [r for r in read_csv(NEW_LISTINGS_CSV) if (r.get("title") or "").strip()]
+    if not rows:
+        sys.exit("new_listings.csv has no rows with a title.")
+    snap = {}
+    if os.path.exists(SNAPSHOT_FILE):
+        with open(SNAPSHOT_FILE, encoding="utf-8") as f:
+            snap = json.load(f)
+    name_to_section = {v.strip().lower(): int(k) for k, v in snap.get("sections", {}).items()}
+
+    problems, todo = [], []
+    for i, r in enumerate(rows, 2):
+        tid = (r.get("template_listing_id") or "").strip()
+        tags = norm_list(r.get("tags"))
+        bad = validate_listing(r["title"].strip(), tags)
+        if not tid:
+            bad.append("template_listing_id is empty")
+        if not (r.get("description") or "").strip():
+            bad.append("description is empty")
+        sec = (r.get("section") or "").strip()
+        if sec and name_to_section and sec.lower() not in name_to_section:
+            bad.append(f"section '{sec}' doesn't exist in your shop")
+        imgs = [p.strip() for p in (r.get("images") or "").split("|") if p.strip()]
+        for p in imgs:
+            full = p if os.path.isabs(p) else os.path.join(HERE, p)
+            if not os.path.exists(full):
+                bad.append(f"image not found: {p}")
+        if len(imgs) > 20:
+            bad.append("more than 20 images")
+        if bad:
+            problems.append(f"row {i} ({r['title'][:40]!r}): " + "; ".join(bad))
+        else:
+            todo.append((r, tid, tags, sec, imgs))
+
+    if not getattr(args, "previewed", False):
+        print(f"{len(todo)} new listing(s) ready to create as DRAFTS:")
+        for r, tid, tags, sec, imgs in todo:
+            print(f"  - {r['title'][:70]!r}  (copying setup from {tid}, {len(imgs)} images)")
+        if problems:
+            print(f"\n{len(problems)} row(s) will be SKIPPED:")
+            for p in problems:
+                print("  - " + p)
+    if not todo:
+        return 0
+    if not args.go:
+        if not MENU_MODE:
+            print("\nThis was a dry run. Nothing was sent to Etsy.\n"
+                  "When it looks right, run:  python etsy_bulk.py create --go")
+        return len(todo)
+
+    etsy = Etsy(load_config())
+    log_path, logf, log = open_log("create")
+    templates = {}
+    made = 0
+    for r, tid, tags, sec, imgs in todo:
+        nid = None
+        try:
+            if tid not in templates:
+                tl = etsy.call("GET", f"/listings/{tid}")
+                templates[tid] = (tl, etsy.inventory(tid))
+            tl, tinv = templates[tid]
+            put_body = inventory_to_put_body(tinv)
+            first_off = put_body["products"][0]["offerings"][0]
+            ltype = tl.get("listing_type") or tl.get("type") or "physical"
+            data = {
+                "title": r["title"].strip(),
+                "description": r["description"].replace("\r\n", "\n").strip(),
+                "price": first_off["price"],
+                "quantity": first_off["quantity"],
+                "who_made": tl["who_made"], "when_made": tl["when_made"],
+                "taxonomy_id": tl["taxonomy_id"], "type": ltype,
+                "tags": ",".join(tags or (tl.get("tags") or [])),
+            }
+            if tl.get("materials"):
+                data["materials"] = ",".join(tl["materials"])
+            if tl.get("shipping_profile_id"):
+                data["shipping_profile_id"] = tl["shipping_profile_id"]
+            rs = tl.get("readiness_state_id") or first_off.get("readiness_state_id")
+            if rs:
+                data["readiness_state_id"] = rs
+            elif ltype != "download":
+                raise EtsyError(f"template listing {tid} has no processing time "
+                                f"(processing profile) set. Etsy needs one for physical "
+                                f"listings: set it on the template in Etsy, or pick another template")
+            for k in ("return_policy_id", "production_partner_ids", "is_supply",
+                      "should_auto_renew", "is_personalizable", "personalization_is_required",
+                      "personalization_char_count_max", "personalization_instructions",
+                      "item_weight", "item_weight_unit", "item_length", "item_width",
+                      "item_height", "item_dimensions_unit"):
+                v = tl.get(k)
+                if v not in (None, "", []):
+                    data[k] = ",".join(map(str, v)) if isinstance(v, list) else (
+                        "true" if v is True else "false" if v is False else v)
+            sid = name_to_section.get(sec.lower()) if sec else tl.get("shop_section_id")
+            if sid:
+                data["shop_section_id"] = sid
+
+            new = etsy.call("POST", f"/shops/{etsy.shop_id}/listings", data=data)
+            nid = new["listing_id"]
+            if len(put_body["products"]) > 1 or put_body["products"][0]["property_values"]:
+                for p in put_body["products"]:
+                    p["sku"] = ""  # don't duplicate the template's SKUs
+                etsy.call("PUT", f"/listings/{nid}/inventory", json=put_body)
+            for rank, p in enumerate(imgs, 1):
+                full = p if os.path.isabs(p) else os.path.join(HERE, p)
+                with open(full, "rb") as fh:
+                    etsy.call("POST", f"/shops/{etsy.shop_id}/listings/{nid}/images",
+                              files={"image": (os.path.basename(full), fh)},
+                              data={"rank": rank})
+            note = "digital: add the download files on Etsy" if ltype == "download" else ""
+            log.writerow([nid, "created draft: " + r["title"][:60], "ok", note])
+            print(f"  + draft {nid}: {r['title'][:60]}")
+            made += 1
+        except (EtsyError, KeyError, IndexError) as e:
+            if isinstance(e, KeyError):
+                e = EtsyError(f"template listing {tid} is missing the '{e.args[0]}' "
+                              f"detail, so it can't be copied. Try another template")
+            elif isinstance(e, IndexError):
+                e = EtsyError(f"template listing {tid} has no prices or sizes to copy. "
+                              f"Try another template")
+            if nid:
+                e = EtsyError(f"draft {nid} was created, but not finished: {e}. Fix or "
+                              f"delete that draft on Etsy before running create again",
+                              detail=getattr(e, "detail", ""))
+            log.writerow([nid or "", "create: " + r["title"][:60], "FAILED", log_detail(e)])
+            print(f"  ! {r['title'][:50]!r}: {e}")
+    logf.close()
+    print(f"\nCreated {made} draft(s), {len(todo) - made} failed. Check them in "
+          f"Shop Manager > Listings > Drafts, then publish. "
+          f"Log: {os.path.relpath(log_path, HERE)}")
+
+
+# ----------------------------------------------------------------------------
+# delete
+# ----------------------------------------------------------------------------
+
+def cmd_delete(args):
+    if not os.path.exists(DELETE_CSV):
+        write_csv(DELETE_CSV, ["listing_id", "note"], [])
+        sys.exit("Made an empty delete_listings.csv. Put one listing_id per row, then run this again.\n"
+                 "Tip: to hide a listing without losing it, set its state to inactive in "
+                 "listings.csv and use apply instead.")
+    snap = {}
+    if os.path.exists(SNAPSHOT_FILE):
+        with open(SNAPSHOT_FILE, encoding="utf-8") as f:
+            snap = json.load(f)
+    ids, problems = [], []
+    for r in read_csv(DELETE_CSV):
+        lid = str(r.get("listing_id", "")).strip()
+        if not lid:
+            continue
+        if not lid.isdigit():
+            problems.append(f"'{lid}' is not a listing id")
+        elif lid in ids:
+            continue
+        else:
+            ids.append(lid)
+    if not ids:
+        sys.exit("delete_listings.csv has no listing ids.")
+
+    print(f"{len(ids)} listing(s) will be PERMANENTLY deleted from Etsy:")
+    for lid in ids:
+        l = snap.get("listings", {}).get(lid)
+        label = f"{l['title'][:60]!r} ({l.get('state')})" if l else "(not in last export - title unknown)"
+        print(f"  - {lid} {label}")
+    for p in problems:
+        print("  skipped: " + p)
+    print("\nDeleted listings can't be restored on Etsy. Their details stay in backups/ "
+          "if you need to recreate them.")
+    if not args.go:
+        print("\nThis was a dry run. Nothing was deleted.\n"
+              "To delete them, run:  python etsy_bulk.py delete --go")
+        return len(ids)
+    answer = input(f"\nType DELETE {len(ids)} to confirm: ").strip()
+    if answer != f"DELETE {len(ids)}":
+        sys.exit("Not confirmed. Nothing was deleted.")
+
+    etsy = Etsy(load_config())
+    log_path, logf, log = open_log("delete")
+    ok = fail = 0
+    for lid in ids:
+        try:
+            etsy.call("DELETE", f"/listings/{lid}")
+            log.writerow([lid, "delete", "ok", snap.get("listings", {}).get(lid, {}).get("title", "")])
+            ok += 1
+        except EtsyError as e:
+            log.writerow([lid, "delete", "FAILED", log_detail(e)])
+            print(f"  ! {lid}: {e}")
+            fail += 1
+    logf.close()
+    print(f"\nDeleted {ok}, failed {fail}. Log: {os.path.relpath(log_path, HERE)}")
+    print(f"To refresh your spreadsheets, {hint('export')}.")
+
+
+def run_safely(fn, args):
+    """Run a command, turning any failure into a plain-English message (SystemExit)."""
+    try:
+        return fn(args)
+    except KeyboardInterrupt:
+        sys.exit("\nStopped. Anything already sent to Etsy is recorded in the logs folder.")
+    except EtsyError as e:
+        sys.exit(f"\nStopped: {e}.")
+    except Exception:
+        # Unexpected problem (e.g. Etsy replied in a format this tool doesn't know yet).
+        import traceback
+        os.makedirs(LOG_DIR, exist_ok=True)
+        path = os.path.join(LOG_DIR, f"error_{datetime.now():%Y-%m-%d_%H%M%S}.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            traceback.print_exc(file=f)
+        sys.exit(f"\nSomething unexpected went wrong and the tool stopped. Anything already "
+                 f"sent to Etsy is recorded in the logs folder.\nThe technical details are "
+                 f"in {os.path.relpath(path, HERE)}; send that file to whoever maintains this tool.")
+
+
+# ----------------------------------------------------------------------------
+# Double-click menu (used when the tool is started without a command)
+# ----------------------------------------------------------------------------
+def app_home():
+    """Where the packaged app keeps its spreadsheets: easy for the owner to find."""
+    return os.path.join(os.path.expanduser("~"), "Documents", "Etsy Bulk Tool")
+
+
+def ask(prompt):
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return "0"
+
+
+def yes(prompt):
+    return ask(prompt + " Type yes to go ahead, or just press Enter to stop: ").lower() in ("yes", "y")
+
+
+def open_folder(path):
+    import subprocess
+    if sys.platform == "win32":
+        os.startfile(path)
+    elif sys.platform == "darwin":
+        subprocess.run(["open", path])
+    else:
+        subprocess.run(["xdg-open", path])
+
+
+def setup_keys():
+    print("\nTo connect to Etsy, this tool needs your Etsy app's two keys. Find them at\n"
+          "https://www.etsy.com/developers/your-apps (see the guide if you haven't made an app yet).\n")
+    key = ask("Paste your Keystring and press Enter: ")
+    secret = ask("Paste your Shared Secret and press Enter: ")
+    if not key or not secret:
+        print("Nothing saved. Choose this again when you have both keys.")
+        return
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump({"keystring": key, "shared_secret": secret,
+                   "redirect_uri": "http://localhost:3003/oauth/redirect"}, f, indent=2)
+    print("Saved. Next, sign in to Etsy (option 1).")
+
+
+def preview_then_send(fn, what):
+    """Show what would happen, then ask before doing it."""
+    n = run_safely(fn, argparse.Namespace(go=False))
+    if n and yes(f"\nSend {'these' if n > 1 else 'this'} {what} to Etsy now?"):
+        run_safely(fn, argparse.Namespace(go=True, previewed=True))
+    elif n:
+        print("OK, nothing was sent.")
+
+
+MENU = [
+    ("1", "Sign in to Etsy (once, or when asked)"),
+    ("2", "Download my shop into spreadsheets"),
+    ("3", "Send my spreadsheet edits to Etsy (shows them first)"),
+    ("4", "Create new listings from new_listings.csv (as drafts)"),
+    ("5", "Delete the listings in delete_listings.csv"),
+    ("6", "Open the folder with my spreadsheets"),
+    ("7", "Change my Etsy app keys"),
+    ("0", "Quit"),
+]
+
+
+def menu():
+    global MENU_MODE
+    MENU_MODE = True
+    if getattr(sys, "frozen", False):  # the packaged app
+        set_workdir(app_home())
+    os.makedirs(HERE, exist_ok=True)
+    print("Etsy Bulk Tool\n==============")
+    print(f"Your spreadsheets, backups and logs are in:\n  {HERE}")
+    if not os.path.exists(CONFIG_FILE):
+        print("\nFirst time here? Let's set up your Etsy keys.")
+        setup_keys()
+    actions = {
+        "1": lambda: run_safely(cmd_auth, argparse.Namespace()),
+        "2": lambda: run_safely(cmd_export, argparse.Namespace()),
+        "3": lambda: preview_then_send(cmd_apply, "change(s)"),
+        "4": lambda: preview_then_send(cmd_create, "new draft listing(s)"),
+        "5": lambda: run_safely(cmd_delete, argparse.Namespace(go=True)),
+        "6": lambda: open_folder(HERE),
+        "7": setup_keys,
+    }
+    while True:
+        print("\nWhat would you like to do?")
+        for k, label in MENU:
+            print(f"  {k}  {label}")
+        choice = ask("\nType a number and press Enter: ")
+        if choice == "0":
+            return
+        if choice not in actions:
+            print("Please type one of the numbers shown.")
+            continue
+        print()
+        try:
+            actions[choice]()
+        except SystemExit as e:
+            if isinstance(e.code, str):
+                print(e.code.strip())
+        print("\n" + "-" * 60)
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):  # never crash on an emoji in a title
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    if len(sys.argv) == 1:
+        return menu()
+    ap = argparse.ArgumentParser(description="Bulk edit and create Etsy listings from spreadsheets. "
+                                             "Run with no command for a simple menu.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("auth", help="sign in to Etsy").set_defaults(fn=cmd_auth)
+    sub.add_parser("export", help="download all listings to CSV").set_defaults(fn=cmd_export)
+    a = sub.add_parser("apply", help="send spreadsheet edits to Etsy")
+    a.add_argument("--go", action="store_true", help="actually make the changes")
+    a.set_defaults(fn=cmd_apply)
+    c = sub.add_parser("create", help="create new draft listings from new_listings.csv")
+    c.add_argument("--go", action="store_true", help="actually create them")
+    c.set_defaults(fn=cmd_create)
+    d = sub.add_parser("delete", help="permanently delete listings in delete_listings.csv")
+    d.add_argument("--go", action="store_true", help="actually delete them")
+    d.set_defaults(fn=cmd_delete)
+    args = ap.parse_args()
+    run_safely(args.fn, args)
+
+
+if __name__ == "__main__":
+    main()

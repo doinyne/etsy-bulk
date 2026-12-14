@@ -1,0 +1,5 @@
+{
+  "keystring": "PASTE_YOUR_KEYSTRING_HERE",
+  "shared_secret": "PASTE_YOUR_SHARED_SECRET_HERE",
+  "redirect_uri": "http://localhost:3003/oauth/redirect"
+}

@@ -1,0 +1,11 @@
+config.json
+tokens.json
+backups/
+logs/
+__pycache__/
+.venv/
+.DS_Store
+demo/
+.pytest_cache/
+dist/
+build/
