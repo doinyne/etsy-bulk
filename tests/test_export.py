@@ -112,3 +112,9 @@ def test_no_edits_means_nothing_to_change(shop):
     r = shop.run("apply", "--go")
     assert "Nothing to change" in r.out, r
     assert shop.fake.writes == []
+
+
+def test_remembers_the_shop_name(shop):
+    shop.run("export")
+    with open(shop.path("backups/latest_export.json"), encoding="utf-8") as f:
+        assert json.load(f)["shop_name"] == "TheLeopardsPrints"

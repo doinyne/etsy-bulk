@@ -23,6 +23,13 @@ def test_expired_token_is_refreshed_before_calling(shop, etsy):
         assert json.load(f)["access_token"] == shop.fake.access_token
 
 
+def test_shop_is_still_found_after_a_refresh(shop, etsy):
+    etsy.tok["expires_at"] = 0
+    etsy.call("GET", f"/listings/{shop.ids('leopard')}")
+    assert "." not in etsy.tok["access_token"]  # refreshed tokens lack the user id
+    assert eb.Etsy(eb.load_config()).shop_id == shop.fake.shop_id
+
+
 def test_rejected_token_is_refreshed_and_the_call_retried(shop, etsy):
     shop.fake.revoke_access_token()
     assert etsy.call("GET", f"/listings/{shop.ids('leopard')}")["title"]

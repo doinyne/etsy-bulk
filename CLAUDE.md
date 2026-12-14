@@ -43,6 +43,7 @@ Long term, this is the first piece of a possible "one-stop shop" app for Etsy se
 - `tests/fake_etsy.py` is a pretend Etsy shop. It answers the same HTTP calls (swapped in for `requests.Session` and `requests.post`) and enforces Etsy's rules: the API key, tokens, price format, `readiness_state_id` and `*_on_property` consistency. The sample shop covers every case: sizes, size x frame, one price for all sizes, no sizes, a digital download, every listing state, and unicode.
 - Run the tests with `.venv/bin/python -m pytest -q` (install with `pip install -r requirements-dev.txt`). Every behaviour in "Design rules" has a test: add one with each change.
 - `python tests/demo_shop.py <command>` runs the real CLI against a 447-listing pretend shop kept in `demo/`, for trying the CSVs by hand. `reset` starts it again.
+- `python etsy_web.py [--demo]` serves the desktop UI ("LeopardOS 97", vanilla JS in `web/`, no build step) on 127.0.0.1 with a per-run token. It drives the same engine functions as the CLI; `tests/test_web.py` covers its API. `--demo` uses the pretend shop in `demo/`. Not yet in the PyInstaller build (it would need `--add-data web` and the fake shop for demo mode).
 - `etsy_bulk.set_workdir()` points every file at one folder. Tests and packaging use it. API waits go through `etsy_bulk.pause()`.
 - Never commit `config.json`, `tokens.json`, `backups/`, `logs/` or `demo/`.
 
@@ -50,5 +51,4 @@ Long term, this is the first piece of a possible "one-stop shop" app for Etsy se
 - Bulk find and replace across titles, descriptions and tags from the command line, e.g. `replace --field tags --find X --with Y`.
 - Set listings live from the CLI, e.g. `publish <ids>`, with a fee warning.
 - Upload digital download files in `create`.
-- A simple local web UI in place of the CSVs.
 - Trend research (EverBee API) and AI design generation. These are parked for now.
