@@ -207,15 +207,51 @@ def test_skips_prices_changed_on_etsy_after_export(shop):
     assert shop.fake.variation(lid, Size="A3")["price"] == 18.00
 
 
-def test_running_apply_twice_doesnt_resend_or_complain(shop):
+def test_sent_changes_stop_being_pending(shop):
     lid = shop.ids("leopard")
     shop.edit_listing(lid, title="My new title")
     shop.edit_variation(lid, "Size: A3", price="19.50")
     assert "2 updates succeeded, 0 failed" in shop.run("apply", "--go").out
     shop.fake.requests.clear()
     r = shop.run("apply", "--go")
+    assert "Nothing to change" in r.out, r
+    assert shop.fake.writes == []
+
+
+def test_failed_changes_stay_pending(shop):
+    lid = shop.ids("leopard")
+    shop.edit_listing(lid, title="Try again later")
+    shop.fake.fail_next("PATCH", rf"/shops/\d+/listings/{lid}", 400, "Nope")
+    shop.run("apply", "--go")
+    r = shop.run("apply", "--go")
+    assert "1 updates succeeded" in r.out, r
+    assert shop.fake.listings[lid]["title"] == "Try again later"
+
+
+def test_changes_already_on_etsy_arent_resent(shop):
+    """If the tool stopped after sending but before saving its records, the next
+    run must notice the changes are already on Etsy, not resend or complain."""
+    import shutil
+    lid = shop.ids("leopard")
+    shutil.copy(shop.path("backups/latest_export.json"), shop.path("old.json"))
+    shop.edit_listing(lid, title="My new title")
+    shop.edit_variation(lid, "Size: A3", price="19.50")
+    shop.run("apply", "--go")
+    shutil.copy(shop.path("old.json"), shop.path("backups/latest_export.json"))
+    shop.fake.requests.clear()
+    r = shop.run("apply", "--go")
     assert "0 updates succeeded, 0 failed, 2 were already done" in r.out, r
     assert shop.fake.writes == []
+
+
+def test_progress_is_reported(shop, monkeypatch):
+    import etsy_bulk as eb
+    seen = []
+    monkeypatch.setattr(eb, "progress", lambda done, total: seen.append((done, total)))
+    shop.edit_listing(shop.ids("leopard"), title="A")
+    shop.edit_listing(shop.ids("fern_no_sizes"), title="B")
+    shop.run("apply", "--go")
+    assert seen == [(1, 2), (2, 2)]
 
 
 def test_every_write_is_logged(shop):

@@ -55,3 +55,16 @@ def test_listing_already_gone_is_reported_plainly(shop):
 def test_first_run_without_the_sheet_makes_an_empty_one(shop):
     r = shop.run("delete")
     assert "Made an empty delete_listings.csv" in r.out and "inactive" in r.out
+
+
+def test_confirmation_can_be_given_up_front(shop):
+    """The desktop interface asks for the typed confirmation itself."""
+    import argparse
+    import etsy_bulk as eb
+    lid = shop.ids("expired")
+    to_delete(shop, lid)
+    with pytest.raises(SystemExit, match="Not confirmed"):
+        eb.cmd_delete(argparse.Namespace(go=True, confirmation="DELETE 2"))  # wrong count
+    assert lid in shop.fake.listings
+    result = eb.cmd_delete(argparse.Namespace(go=True, confirmation="DELETE 1"))
+    assert result["deleted"] == 1 and lid not in shop.fake.listings
