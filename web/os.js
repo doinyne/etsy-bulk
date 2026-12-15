@@ -1,4 +1,4 @@
-/* LeopardOS 97 core: API client, window manager, dialogs, menus, taskbar, boot. */
+/* LeopardOS core (26 and the classic 97 theme): API client, window manager, dialogs, menus, taskbar, boot. */
 (function () {
   "use strict";
   const LOS = (window.LOS = { apps: {}, state: null });
@@ -66,26 +66,55 @@
   };
 
   // ---------------------------------------------------------------- preferences
+  const saved = JSON.parse(localStorage.getItem("leopardos-prefs") || "{}");
+  // theme: "97" (classic, the default) or "26" (modern). mode: "auto" (follow the device), "light" or "dark".
+  // wall: "auto" means the theme's own wallpaper.
   const prefs = (LOS.prefs = Object.assign(
-    { wall: "teal", large: false, boot: true, sound: true },
-    JSON.parse(localStorage.getItem("leopardos-prefs") || "{}")));
+    { theme: "97", mode: "auto", wall: "auto", large: false, boot: true, sound: true }, saved));
   const WALLS = {
-    teal: "#008080", navy: "#000060", plum: "#5b1a7a", olive: "#6b6b24", slate: "#3a4a5a",
+    aurora: "aurora", teal: "#008080", navy: "#000060", plum: "#5b1a7a", olive: "#6b6b24", slate: "#3a4a5a",
     leopard: "leopard", clouds: "clouds",
   };
+  const PATTERNS = ["aurora", "leopard", "clouds"];
   LOS.WALLS = WALLS;
+  LOS.version = () => (prefs.theme === "97" ? "97" : "26");
+  LOS.logoHtml = (sup) => sup ? `Leopard<b>OS</b><sup>${LOS.version()}</sup>` : `Leopard<b>OS</b> ${LOS.version()}`;
+  LOS.wall = () => prefs.wall !== "auto" && WALLS[prefs.wall] ? prefs.wall : prefs.theme === "97" ? "teal" : "aurora";
+  const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+  LOS.isDark = () => prefs.theme !== "97" && (prefs.mode === "dark" || (prefs.mode === "auto" && darkQuery.matches));
   LOS.applyPrefs = function () {
     const root = document.documentElement;
     root.classList.toggle("large", !!prefs.large);
-    root.classList.remove("wall-leopard", "wall-clouds");
-    const w = WALLS[prefs.wall] || WALLS.teal;
-    if (w === "leopard" || w === "clouds") root.classList.add("wall-" + w);
+    root.classList.toggle("t26", prefs.theme !== "97");
+    root.classList.toggle("dark", LOS.isDark());
+    PATTERNS.forEach((n) => root.classList.remove("wall-" + n));
+    const w = WALLS[LOS.wall()];
+    if (PATTERNS.includes(w)) root.classList.add("wall-" + w);
     else root.style.setProperty("--desk", w);
+    document.title = "LeopardOS " + LOS.version();
+    const banner = document.getElementById("start-banner");
+    if (banner) banner.innerHTML = LOS.logoHtml();
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = LOS.isDark() ? "#14121c" : prefs.theme === "97" ? "#c0c0c0" : "#f4f1ff";
   };
+  darkQuery.addEventListener("change", () => LOS.applyPrefs());
   LOS.savePrefs = function () {
     localStorage.setItem("leopardos-prefs", JSON.stringify(prefs));
     LOS.applyPrefs();
   };
+
+  // ---------------------------------------------------------------- pocket mode (phones)
+  // On a narrow screen every window fills the screen, dialogs fit its width and
+  // everything gets bigger to tap. CSS does most of it, keyed off html.pocket.
+  const pocketQuery = matchMedia("(max-width: 700px), (max-height: 500px)");
+  LOS.isPocket = () => pocketQuery.matches;
+  const applyPocket = () => {
+    document.documentElement.classList.toggle("pocket", pocketQuery.matches);
+    LOS.emit("pocket", pocketQuery.matches);
+    LOS.emit("resize");
+  };
+  pocketQuery.addEventListener("change", applyPocket);
+  LOS.applyPocket = applyPocket;
 
   // ---------------------------------------------------------------- sound
   let audio = null;
@@ -167,7 +196,9 @@
 
     // size and place
     const d = desktop();
-    const dw = d.clientWidth, dh = d.clientHeight;
+    // LeopardOS 26's dock floats over the desktop: keep new windows clear of it.
+    const dock = !LOS.isPocket() && document.documentElement.classList.contains("t26") ? 72 : 0;
+    const dw = d.clientWidth, dh = d.clientHeight - dock;
     const width = Math.min(o.width || 520, dw - 16);
     const height = o.height ? Math.min(o.height, dh - 16) : null;
     win.style.width = width + "px";
@@ -186,11 +217,11 @@
     win.style.top = Math.max(0, Math.min(y, dh - 40)) + "px";
 
     dragger(tb, (dx, dy, start) => {
-      if (w.maximized) return;
+      if (w.maximized || LOS.isPocket()) return;
       win.style.left = Math.min(Math.max(start.x + dx, 40 - win.offsetWidth), d.clientWidth - 40) + "px";
       win.style.top = Math.min(Math.max(start.y + dy, 0), d.clientHeight - 20) + "px";
     }, () => ({ x: win.offsetLeft, y: win.offsetTop }));
-    tb.addEventListener("dblclick", (e) => { if (!e.target.closest(".tb") && maxBtn) w.toggleMax(); });
+    tb.addEventListener("dblclick", (e) => { if (!e.target.closest(".tb") && maxBtn && !LOS.isPocket()) w.toggleMax(); });
     win.addEventListener("pointerdown", () => w.focus(), true);
 
     w.setTitle = (t) => { w.title = t; titleText.textContent = t; renderTasks(); };
@@ -239,7 +270,7 @@
   }
   function dragger(handle, move, start) {
     handle.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || e.target.closest("button")) return;
+      if (e.button !== 0 || e.target.closest("button") || LOS.isPocket()) return;
       e.preventDefault();
       const s = start(), sx = e.clientX, sy = e.clientY;
       handle.setPointerCapture(e.pointerId);
@@ -252,7 +283,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (document.querySelector(".menu")) return closeMenus();
+      if (document.querySelector(".menu") || document.querySelector("#drawer.open")) return closeMenus();
       const top = WM.top;
       if (top && top.modal && top.escape !== false) top.close();
     }
@@ -262,6 +293,7 @@
   function closeMenus() {
     document.querySelectorAll(".menu").forEach((m) => m.remove());
     document.querySelectorAll(".menubar > button.open").forEach((b) => b.classList.remove("open"));
+    closeDrawer();
     const sm = document.getElementById("start-menu");
     if (sm) { sm.classList.add("hidden"); document.getElementById("start-btn").classList.remove("active"); }
   }
@@ -292,7 +324,8 @@
     return m;
   };
   document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest(".menu, .menubar > button, #start-menu, #start-btn")) closeMenus();
+    // (taps inside the phone drawer, or on its button, must not close it before they land)
+    if (!e.target.closest(".menu, .menubar > button, #start-menu, #start-btn, #drawer, .ab-burger")) closeMenus();
   });
 
   function menubar(spec, w) {
@@ -425,7 +458,10 @@
       const b = el("button", { class: "desk-icon", "aria-label": app.title,
         ondblclick: () => LOS.open(app.id),
         onkeydown: (e) => { if (e.key === "Enter") LOS.open(app.id); },
-        onclick: (e) => { box.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); b.classList.add("selected"); },
+        onclick: (e) => {
+          box.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); b.classList.add("selected");
+          if (LOS.isPocket()) LOS.open(app.id);
+        },
       }, el("span", { html: icon(app.icon), style: { display: "contents" } }),
         el("span", {}, app.title, app.soon ? el("div", { class: "soon", text: "(coming soon)" }) : null));
       box.append(b);
@@ -444,10 +480,94 @@
       if (w.modal) return;
       const b = el("button", { class: "btn" + (WM.top === w && !w.minimized ? " active" : ""), title: w.title,
         onclick: () => { if (WM.top === w && !w.minimized) w.minimize(); else w.restore(); } },
-        w.icon ? el("span", { html: icon(w.icon), style: { display: "contents" } }) : null, el("span", { text: w.title }));
+        w.icon ? el("span", { html: icon(w.icon), style: { display: "contents" } }) : null, el("span", { class: "label", text: w.title }));
       tasks.append(b);
     });
+    renderAppbar();
   }
+
+  // ---------------------------------------------------------------- phones: app bar + drawer
+  // On a phone the taskbar and Start menu give way to a title bar along the top with a
+  // menu button, which slides out a drawer of programs and open windows.
+  function topWindow() {
+    let best = null;
+    WM.wins.forEach((w) => { if (!w.modal && !w.minimized && (!best || +w.el.style.zIndex > +best.el.style.zIndex)) best = w; });
+    return best;
+  }
+  function renderAppbar() {
+    const bar = document.getElementById("appbar");
+    if (!bar) return;
+    const w = topWindow();
+    bar.querySelector(".ab-name").replaceChildren(
+      el("span", { html: icon(w && w.icon ? w.icon : "paw"), style: { display: "contents" } }),
+      el("span", { class: "ab-text", text: w ? w.title : "LeopardOS " + LOS.version() }));
+    bar.querySelector(".ab-close").classList.toggle("hidden", !w);
+    const st = LOS.state || {};
+    const pend = bar.querySelector(".ab-pending");
+    pend.classList.toggle("hidden", !st.pending_listings);
+    pend.querySelector(".badge").textContent = st.pending_listings || "";
+    pend.title = `${plural(st.pending_listings || 0, "listing")} with unsent changes`;
+  }
+  LOS.renderAppbar = renderAppbar;
+
+  function closeDrawer() {
+    const d = document.getElementById("drawer");
+    if (!d || !d.classList.contains("open")) return;
+    d.classList.remove("open");
+    d.setAttribute("aria-hidden", "true");
+    document.getElementById("drawer-shade").classList.remove("open");
+  }
+  LOS.closeDrawer = closeDrawer;
+  function openDrawer() {
+    closeMenus();
+    const st = LOS.state || {};
+    const d = document.getElementById("drawer");
+    const top = topWindow();
+    const item = (ic, label, action, o = {}) => el("button", { class: "dr-item" + (o.active ? " active" : ""),
+      onclick: () => { closeDrawer(); action(); } },
+      iconEl(ic), el("span", { class: "dr-label", text: label }),
+      o.count ? el("span", { class: "dr-count" + (o.hot ? " hot" : ""), text: o.count }) : null,
+      o.close ? el("span", { class: "dr-x", role: "button", "aria-label": "Close " + label, html: ICONS.close,
+        onclick: async (e) => { e.stopPropagation(); await o.close(); openDrawer(); } }) : null);
+    const wins = [...WM.wins.values()].filter((w) => !w.modal);
+    const apps = Object.values(LOS.apps).filter((a) => a.start);
+    d.replaceChildren(
+      el("div", { class: "dr-head" }, iconEl("paw", "dr-logo"),
+        el("div", { class: "dr-who" }, el("div", { class: "dr-os", html: LOS.logoHtml() }),
+          el("div", { class: "dr-shop", text: st.demo ? "TheLeopardsPrints · practice shop" :
+            st.shop_name || (st.signed_in ? "Your Etsy shop" : "Not connected to Etsy yet") }))),
+      wins.length ? el("div", { class: "dr-section", text: "Open windows" }) : null,
+      ...wins.map((w) => item(w.icon || "paper", w.title, () => w.restore(), { active: w === top, close: () => w.close() })),
+      wins.length ? item("computer", "Show the desktop", () => wins.forEach((w) => w.minimize())) : null,
+      el("div", { class: "dr-section", text: "Programs" }),
+      ...apps.map((a) => item(a.icon, a.title, () => LOS.open(a.id), {
+        count: a.id === "review" ? st.pending_listings : a.id === "shop" ? st.listing_count : null,
+        hot: a.id === "review" })),
+      el("div", { class: "dr-sep" }),
+      item("shutdown", "Shut Down...", () => LOS.open("shutdown")));
+    d.classList.add("open");
+    d.removeAttribute("aria-hidden");
+    document.getElementById("drawer-shade").classList.add("open");
+    d.scrollTop = 0;
+    setTimeout(() => d.querySelector(".dr-item")?.focus({ preventScroll: true }), 0);
+  }
+  LOS.openDrawer = openDrawer;
+
+  // swipe in from the left edge to open the drawer, swipe it left to close it
+  let swipe = null;
+  document.addEventListener("touchstart", (e) => {
+    if (!LOS.isPocket() || e.touches.length !== 1) return;
+    const t = e.touches[0], open = !!document.querySelector("#drawer.open");
+    swipe = (open || t.clientX < 22) ? { x: t.clientX, y: t.clientY, open } : null;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!swipe) return;
+    const t = e.touches[0], dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y);
+    if (dy > 40) { swipe = null; return; }
+    if (!swipe.open && dx > 60) { swipe = null; openDrawer(); }
+    else if (swipe.open && dx < -60) { swipe = null; closeDrawer(); }
+  }, { passive: true });
+  document.addEventListener("touchend", () => { swipe = null; });
 
   function startMenu() {
     const items = el("div", { class: "items" });
@@ -458,7 +578,7 @@
     for (const app of Object.values(LOS.apps).filter((a) => a.start)) add(app.title, app.icon, () => LOS.open(app.id), app.startSep);
     add("Shut Down...", "shutdown", () => LOS.open("shutdown"), true);
     return el("div", { id: "start-menu", class: "hidden" },
-      el("div", { class: "banner", html: "Leopard<b>OS</b> 97" }), items);
+      el("div", { class: "banner", id: "start-banner", html: LOS.logoHtml() }), items);
   }
 
   function renderTray() {
@@ -473,6 +593,7 @@
     pend.classList.toggle("hidden", !st.pending_listings);
     pend.querySelector(".badge").textContent = st.pending_listings || "";
     pend.title = `${plural(st.pending_listings || 0, "listing")} with unsent changes. Click to review.`;
+    renderAppbar();
   }
 
   LOS.refreshState = async function () {
@@ -494,7 +615,7 @@
   // ---------------------------------------------------------------- boot
   LOS.boot = async function () {
     LOS.applyPrefs();
-    document.title = "LeopardOS 97";
+    applyPocket();
     const taskbar = el("div", { id: "taskbar" },
       el("button", { id: "start-btn", class: "btn", "aria-label": "Start",
         onclick: () => {
@@ -510,7 +631,19 @@
           el("span", { html: icon("review"), style: { display: "contents" } }), el("span", { class: "badge" })),
         el("button", { id: "tray-status", onclick: () => LOS.open("control") }),
         el("span", { id: "clock" })));
-    document.body.append(el("div", { id: "desktop" }), taskbar, startMenu());
+    const appbar = el("div", { id: "appbar" },
+      el("button", { class: "btn ab-burger", "aria-label": "Menu", title: "Menu", html: ICONS.burger, onclick: () => openDrawer() }),
+      el("div", { class: "ab-title" },
+        el("div", { class: "ab-name" }),
+        el("button", { class: "ab-pending hidden", "aria-label": "Review unsent changes", onclick: () => LOS.open("review") },
+          el("span", { html: icon("review"), style: { display: "contents" } }), el("span", { class: "badge" })),
+        el("button", { class: "tb ab-close hidden", title: "Close", "aria-label": "Close window", html: ICONS.close,
+          onclick: () => { const w = topWindow(); if (w) w.close(); } })));
+    const drawer = el("nav", { id: "drawer", "aria-label": "Programs and windows", "aria-hidden": "true" });
+    const shade = el("div", { id: "drawer-shade", onclick: () => closeDrawer() });
+    document.body.append(el("div", { id: "desktop" }), taskbar, startMenu(), appbar, shade, drawer);
+    renderAppbar();
+    LOS.applyPrefs();
     renderDesktop();
     clock();
     document.getElementById("start-menu").addEventListener("keydown", (e) => {
@@ -525,10 +658,10 @@
     if (showBoot) {
       const boot = el("div", { id: "boot" },
         el("div", { class: "logo" }, el("span", { html: icon("paw"), style: { display: "contents" } }),
-          el("div", { class: "name", html: "Leopard<b>OS</b><sup>97</sup>" })),
+          el("div", { class: "name", html: LOS.logoHtml(true) })),
         el("div", { class: "sub", text: "BULK LISTING EDITION" }),
         el("div", { class: "bar" }, el("i")),
-        el("div", { class: "skip", text: "Click to skip" }));
+        el("div", { class: "skip", text: LOS.isPocket() ? "Tap to skip" : "Click to skip" }));
       document.body.append(boot);
       await Promise.race([new Promise((r) => setTimeout(r, 2200)), new Promise((r) => boot.addEventListener("click", r))]);
       boot.remove();

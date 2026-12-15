@@ -272,3 +272,15 @@ def test_shut_down_stops_the_helper(web):
     assert web.post("/api/quit") == {"ok": True}
     web.thread.join(timeout=5)
     assert not web.thread.is_alive(), "the helper kept running after Shut Down"
+
+
+def test_many_files_at_once_all_load(web):
+    """A browser loads the page's scripts in parallel; none may be refused."""
+    import concurrent.futures
+
+    def fetch(_):
+        with urllib.request.urlopen(web.url + "os.js", timeout=10) as r:
+            return r.status
+
+    with concurrent.futures.ThreadPoolExecutor(40) as pool:
+        assert list(pool.map(fetch, range(40))) == [200] * 40

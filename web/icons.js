@@ -102,6 +102,9 @@
       `<path d="M12.5 3 Q16 8 12.5 13" stroke="${K}" fill="none" stroke-width="1.2"/>`),
     shutdown: S(`<circle cx="8" cy="9" r="5.5" fill="none" stroke="${RD}" stroke-width="2"/>` +
       R(5, 2, 6, 4, G) + R(7, 1, 2, 8, RD)),
+    // the phone menu button: three chunky bars with a 3D shadow
+    burger: `<svg viewBox="0 0 11 10" shape-rendering="crispEdges">${R(0, 0, 10, 2, K)}${R(1, 2, 10, 1, D)}` +
+      `${R(0, 4, 10, 2, K)}${R(1, 6, 10, 1, D)}${R(0, 8, 10, 2, K)}</svg>`,
     // title bar glyphs
     min: `<svg viewBox="0 0 8 7" shape-rendering="crispEdges">${R(1, 5, 6, 2, K)}</svg>`,
     max: `<svg viewBox="0 0 9 8" shape-rendering="crispEdges">${R(0, 0, 9, 8, K)}${R(1, 2, 7, 5, G)}</svg>`,

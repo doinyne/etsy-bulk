@@ -96,10 +96,7 @@
     }
 
     function editItems() {
-      const drop = el("div", { class: "dropzone" },
-        el("div", { text: "Drop photos here to start one new listing per photo" }),
-        el("div", { class: "hint", text: "(the photo's file name becomes the title; you can change it)" }));
-      dropTarget(drop, (files) => {
+      const startFrom = (files) => {
         const empty = st.items.length === 1 && !dirty();
         if (empty) st.items = [];
         for (const f of files) {
@@ -108,7 +105,17 @@
           addPhotos(it, [f]);
         }
         render();
-      });
+      };
+      // A phone has nothing to drag from, so the button opens its photo library (or camera).
+      const pick = el("input", { type: "file", accept: "image/*", multiple: true, class: "hidden",
+        onchange: () => { const f = [...pick.files]; pick.value = ""; if (f.length) startFrom(f); } });
+      const drop = el("div", { class: "dropzone" },
+        el("div", { class: "desktop-only", text: "Drop photos here to start one new listing per photo" }),
+        el("div", { class: "pocket-only", text: "Pick photos: each one starts a new listing" }),
+        el("div", { style: { margin: "6px 0" } },
+          el("button", { class: "btn", text: "Choose photos...", onclick: () => pick.click() }), pick),
+        el("div", { class: "hint", text: "(the photo's file name becomes the title; you can change it)" }));
+      dropTarget(drop, startFrom);
       const cards = st.items.map((it, idx) => itemCard(it, idx));
       return [el("h2", { text: `Your new listings (${st.items.length})` }),
         el("p", { class: "hint", text: `Copying from: ${st.template.title}` }),
@@ -141,7 +148,8 @@
       const photoArea = el("div", { class: "dropzone", style: { textAlign: "left" } }, thumbs,
         el("div", { class: "row", style: { marginTop: "4px" } },
           el("button", { class: "btn small", text: "Add photos...", onclick: () => file.click() }), file,
-          el("span", { class: "hint", text: `${it.photos.length}/20 photos · or drop photos here` })));
+          el("span", { class: "hint", text: `${it.photos.length}/20 photos` }),
+          el("span", { class: "hint desktop-only", text: "· or drop photos here" })));
       dropTarget(photoArea, (files) => addPhotos(it, files));
       return el("div", { class: "item-card" },
         el("div", { class: "row" }, el("b", { text: `New listing ${idx + 1}` }), el("span", { class: "grow" }),

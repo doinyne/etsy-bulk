@@ -140,16 +140,35 @@
   function openDisplay() {
     if (LOS.WM.get("display")) return LOS.WM.get("display").restore();
     const p = LOS.prefs;
-    const names = { teal: "Teal", navy: "Midnight", plum: "Plum", olive: "Olive", slate: "Slate", leopard: "Leopard", clouds: "Sky" };
+    const names = { aurora: "Aurora", teal: "Teal", navy: "Midnight", plum: "Plum", olive: "Olive", slate: "Slate", leopard: "Leopard", clouds: "Sky" };
+    const looks = {
+      aurora: "radial-gradient(circle at 20% 20%, #ff9f1c, transparent 60%), radial-gradient(circle at 80% 80%, #22d3c5, transparent 60%), #6d3bff",
+      leopard: "radial-gradient(circle at 30% 40%, #3a2208 0 3px, transparent 4px) 0 0/12px 12px, #d9a441",
+      clouds: "linear-gradient(#3a7bd5, #9cc9f5)",
+    };
+    const markWall = () => sw.querySelectorAll(".swatch").forEach((b) => b.classList.toggle("on", b.dataset.wall === LOS.wall()));
     const sw = el("div", { class: "swatches" }, ...Object.entries(LOS.WALLS).map(([k, v]) => el("button", {
-      class: "swatch" + (p.wall === k ? " on" : ""), title: names[k], "aria-label": names[k],
-      onclick: (e) => { p.wall = k; LOS.savePrefs(); sw.querySelectorAll(".swatch").forEach((b) => b.classList.remove("on")); e.currentTarget.classList.add("on"); } },
-      el("div", { style: { background: v === "leopard" ? "radial-gradient(circle at 30% 40%, #3a2208 0 3px, transparent 4px) 0 0/12px 12px, #d9a441" :
-        v === "clouds" ? "linear-gradient(#3a7bd5, #9cc9f5)" : v } }))));
+      class: "swatch", title: names[k], "aria-label": names[k], "data-wall": k,
+      onclick: () => { p.wall = k; LOS.savePrefs(); markWall(); } },
+      el("div", { style: { background: looks[k] || v } }))));
+    markWall();
+    // Look: the modern 26 theme or the classic 97 one; light or dark (26 only).
+    const themeRadio = (value, label) => el("label", { class: "row", style: { gap: "4px", marginBottom: "4px" } },
+      el("input", { type: "radio", name: "los-theme", value, checked: LOS.version() === value,
+        onchange: () => { p.theme = value; LOS.savePrefs(); mode.disabled = value === "97"; markWall(); } }), label);
+    const mode = el("select", { disabled: LOS.version() === "97", onchange: () => { p.mode = mode.value; LOS.savePrefs(); } },
+      el("option", { value: "auto", text: "Match my device" }), el("option", { value: "light", text: "Light" }),
+      el("option", { value: "dark", text: "Dark" }));
+    mode.value = p.mode;
     const large = el("input", { type: "checkbox", checked: p.large, onchange: () => { p.large = large.checked; LOS.savePrefs(); } });
     const boot = el("input", { type: "checkbox", checked: p.boot, onchange: () => { p.boot = boot.checked; LOS.savePrefs(); } });
     return LOS.WM.open({ id: "display", title: "Display Properties", icon: "display", width: 420, resizable: false,
-      body: el("div", {}, el("fieldset", {}, el("legend", { text: "Wallpaper" }), sw),
+      body: el("div", {},
+        el("fieldset", {}, el("legend", { text: "Look" }),
+          themeRadio("97", "LeopardOS 97: the classic look"),
+          themeRadio("26", "LeopardOS 26: the 90s, brought up to date"),
+          el("label", { class: "row", style: { marginTop: "6px" } }, "Light or dark:", mode)),
+        el("fieldset", {}, el("legend", { text: "Wallpaper" }), sw),
         el("fieldset", {}, el("legend", { text: "Comfort" }),
           el("div", {}, el("label", {}, large, "Large text (easier to read)")),
           el("div", { style: { marginTop: "6px" } }, el("label", {}, boot, "Show the start-up screen"))),
@@ -232,7 +251,7 @@
   }
 
   LOS.register("about", { title: "About LeopardOS", icon: "paw", open: () => LOS.msgBox({ title: "About LeopardOS", icon: "paw",
-    html: "<p style='font-size:1.4em;margin:0 0 6px'><b>Leopard<span style='color:#c8860a'>OS</span> 97</b></p>" +
+    html: `<p style='font-size:1.4em;margin:0 0 6px'><b>Leopard<span style='color:#c8860a'>OS</span> ${LOS.version()}</b></p>` +
       "<p>Bulk Listing Edition, made for TheLeopardsPrints.</p>" +
       `<p>Listings available: ${LOS.h(LOS.state?.listing_count ?? 0)}<br>Mode: ${LOS.state?.demo ? "practice (pretend shop)" : "your real Etsy shop"}</p>` +
       "<p class='hint'>Edits are saved on this computer and only sent to Etsy when you say so.</p>" }) });

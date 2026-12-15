@@ -19,7 +19,7 @@
     problemsBox.append(problemsList);
     const tree = el("div", { class: "tree", tabindex: "0", "aria-label": "Changes" });
     const body = el("div", { style: { display: "flex", flexDirection: "column", gap: "8px", flex: "1", minHeight: "0" } },
-      el("div", { class: "row" }, iconEl("review", "ico32"),
+      el("div", { class: "row review-head" }, iconEl("review", "ico32"),
         el("div", { class: "grow" }, headline, sub), discardBtn, sendBtn),
       fee, problemsBox, tree);
     const w = LOS.WM.open({ id: "review", title: "Review Changes", icon: "review", width: 760, height: 560, body,

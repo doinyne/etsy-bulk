@@ -587,10 +587,17 @@ def free_port(preferred=8095):
             return s.getsockname()[1]
 
 
+class Server(ThreadingHTTPServer):
+    # A browser asks for the page's files all at once. The default queue holds 5
+    # waiting connections, so the rest were refused and parts of LeopardOS
+    # (whole apps) went missing at random.
+    request_queue_size = 128
+
+
 def serve(app, port=None, open_browser=True):
     port = port or free_port()
     holder = [port]
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, holder))
+    server = Server(("127.0.0.1", port), make_handler(app, holder))
     holder[0] = server.server_address[1]
     app.server = server
     url = f"http://127.0.0.1:{holder[0]}/"
@@ -602,6 +609,7 @@ def main(argv=None):
     ap.add_argument("--demo", action="store_true", help="use a pretend 447-listing shop")
     ap.add_argument("--port", type=int, help="port to use (default 8095)")
     ap.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    ap.add_argument("--demo-folder", help="with --demo: keep the pretend shop in this folder (default demo/)")
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -612,7 +620,7 @@ def main(argv=None):
     if args.demo:
         sys.path.insert(0, os.path.join(ROOT, "tests"))
         from demo_shop import use_pretend_shop
-        _, save = use_pretend_shop()
+        _, save = use_pretend_shop(*([os.path.abspath(args.demo_folder)] if args.demo_folder else []))
         app = App(demo=True, save_demo=save)
     else:
         if getattr(sys, "frozen", False):
