@@ -67,11 +67,10 @@
 
   // ---------------------------------------------------------------- preferences
   const saved = JSON.parse(localStorage.getItem("leopardos-prefs") || "{}");
-  if (!("theme" in saved)) delete saved.wall; // from before LeopardOS 26: let the new look pick its wallpaper
-  // theme: "26" (modern) or "97" (classic). mode: "auto" (follow the device), "light" or "dark".
+  // theme: "97" (classic, the default) or "26" (modern). mode: "auto" (follow the device), "light" or "dark".
   // wall: "auto" means the theme's own wallpaper.
   const prefs = (LOS.prefs = Object.assign(
-    { theme: "26", mode: "auto", wall: "auto", large: false, boot: true, sound: true }, saved));
+    { theme: "97", mode: "auto", wall: "auto", large: false, boot: true, sound: true }, saved));
   const WALLS = {
     aurora: "aurora", teal: "#008080", navy: "#000060", plum: "#5b1a7a", olive: "#6b6b24", slate: "#3a4a5a",
     leopard: "leopard", clouds: "clouds",
@@ -284,7 +283,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (document.querySelector(".menu")) return closeMenus();
+      if (document.querySelector(".menu") || document.querySelector("#drawer.open")) return closeMenus();
       const top = WM.top;
       if (top && top.modal && top.escape !== false) top.close();
     }
@@ -294,6 +293,7 @@
   function closeMenus() {
     document.querySelectorAll(".menu").forEach((m) => m.remove());
     document.querySelectorAll(".menubar > button.open").forEach((b) => b.classList.remove("open"));
+    closeDrawer();
     const sm = document.getElementById("start-menu");
     if (sm) { sm.classList.add("hidden"); document.getElementById("start-btn").classList.remove("active"); }
   }
@@ -324,7 +324,8 @@
     return m;
   };
   document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest(".menu, .menubar > button, #start-menu, #start-btn")) closeMenus();
+    // (taps inside the phone drawer, or on its button, must not close it before they land)
+    if (!e.target.closest(".menu, .menubar > button, #start-menu, #start-btn, #drawer, .ab-burger")) closeMenus();
   });
 
   function menubar(spec, w) {
@@ -482,7 +483,91 @@
         w.icon ? el("span", { html: icon(w.icon), style: { display: "contents" } }) : null, el("span", { class: "label", text: w.title }));
       tasks.append(b);
     });
+    renderAppbar();
   }
+
+  // ---------------------------------------------------------------- phones: app bar + drawer
+  // On a phone the taskbar and Start menu give way to a title bar along the top with a
+  // menu button, which slides out a drawer of programs and open windows.
+  function topWindow() {
+    let best = null;
+    WM.wins.forEach((w) => { if (!w.modal && !w.minimized && (!best || +w.el.style.zIndex > +best.el.style.zIndex)) best = w; });
+    return best;
+  }
+  function renderAppbar() {
+    const bar = document.getElementById("appbar");
+    if (!bar) return;
+    const w = topWindow();
+    bar.querySelector(".ab-name").replaceChildren(
+      el("span", { html: icon(w && w.icon ? w.icon : "paw"), style: { display: "contents" } }),
+      el("span", { class: "ab-text", text: w ? w.title : "LeopardOS " + LOS.version() }));
+    bar.querySelector(".ab-close").classList.toggle("hidden", !w);
+    const st = LOS.state || {};
+    const pend = bar.querySelector(".ab-pending");
+    pend.classList.toggle("hidden", !st.pending_listings);
+    pend.querySelector(".badge").textContent = st.pending_listings || "";
+    pend.title = `${plural(st.pending_listings || 0, "listing")} with unsent changes`;
+  }
+  LOS.renderAppbar = renderAppbar;
+
+  function closeDrawer() {
+    const d = document.getElementById("drawer");
+    if (!d || !d.classList.contains("open")) return;
+    d.classList.remove("open");
+    d.setAttribute("aria-hidden", "true");
+    document.getElementById("drawer-shade").classList.remove("open");
+  }
+  LOS.closeDrawer = closeDrawer;
+  function openDrawer() {
+    closeMenus();
+    const st = LOS.state || {};
+    const d = document.getElementById("drawer");
+    const top = topWindow();
+    const item = (ic, label, action, o = {}) => el("button", { class: "dr-item" + (o.active ? " active" : ""),
+      onclick: () => { closeDrawer(); action(); } },
+      iconEl(ic), el("span", { class: "dr-label", text: label }),
+      o.count ? el("span", { class: "dr-count" + (o.hot ? " hot" : ""), text: o.count }) : null,
+      o.close ? el("span", { class: "dr-x", role: "button", "aria-label": "Close " + label, html: ICONS.close,
+        onclick: async (e) => { e.stopPropagation(); await o.close(); openDrawer(); } }) : null);
+    const wins = [...WM.wins.values()].filter((w) => !w.modal);
+    const apps = Object.values(LOS.apps).filter((a) => a.start);
+    d.replaceChildren(
+      el("div", { class: "dr-head" }, iconEl("paw", "dr-logo"),
+        el("div", { class: "dr-who" }, el("div", { class: "dr-os", html: LOS.logoHtml() }),
+          el("div", { class: "dr-shop", text: st.demo ? "TheLeopardsPrints · practice shop" :
+            st.shop_name || (st.signed_in ? "Your Etsy shop" : "Not connected to Etsy yet") }))),
+      wins.length ? el("div", { class: "dr-section", text: "Open windows" }) : null,
+      ...wins.map((w) => item(w.icon || "paper", w.title, () => w.restore(), { active: w === top, close: () => w.close() })),
+      wins.length ? item("computer", "Show the desktop", () => wins.forEach((w) => w.minimize())) : null,
+      el("div", { class: "dr-section", text: "Programs" }),
+      ...apps.map((a) => item(a.icon, a.title, () => LOS.open(a.id), {
+        count: a.id === "review" ? st.pending_listings : a.id === "shop" ? st.listing_count : null,
+        hot: a.id === "review" })),
+      el("div", { class: "dr-sep" }),
+      item("shutdown", "Shut Down...", () => LOS.open("shutdown")));
+    d.classList.add("open");
+    d.removeAttribute("aria-hidden");
+    document.getElementById("drawer-shade").classList.add("open");
+    d.scrollTop = 0;
+    setTimeout(() => d.querySelector(".dr-item")?.focus({ preventScroll: true }), 0);
+  }
+  LOS.openDrawer = openDrawer;
+
+  // swipe in from the left edge to open the drawer, swipe it left to close it
+  let swipe = null;
+  document.addEventListener("touchstart", (e) => {
+    if (!LOS.isPocket() || e.touches.length !== 1) return;
+    const t = e.touches[0], open = !!document.querySelector("#drawer.open");
+    swipe = (open || t.clientX < 22) ? { x: t.clientX, y: t.clientY, open } : null;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!swipe) return;
+    const t = e.touches[0], dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y);
+    if (dy > 40) { swipe = null; return; }
+    if (!swipe.open && dx > 60) { swipe = null; openDrawer(); }
+    else if (swipe.open && dx < -60) { swipe = null; closeDrawer(); }
+  }, { passive: true });
+  document.addEventListener("touchend", () => { swipe = null; });
 
   function startMenu() {
     const items = el("div", { class: "items" });
@@ -508,6 +593,7 @@
     pend.classList.toggle("hidden", !st.pending_listings);
     pend.querySelector(".badge").textContent = st.pending_listings || "";
     pend.title = `${plural(st.pending_listings || 0, "listing")} with unsent changes. Click to review.`;
+    renderAppbar();
   }
 
   LOS.refreshState = async function () {
@@ -545,7 +631,18 @@
           el("span", { html: icon("review"), style: { display: "contents" } }), el("span", { class: "badge" })),
         el("button", { id: "tray-status", onclick: () => LOS.open("control") }),
         el("span", { id: "clock" })));
-    document.body.append(el("div", { id: "desktop" }), taskbar, startMenu());
+    const appbar = el("div", { id: "appbar" },
+      el("button", { class: "btn ab-burger", "aria-label": "Menu", title: "Menu", html: ICONS.burger, onclick: () => openDrawer() }),
+      el("div", { class: "ab-title" },
+        el("div", { class: "ab-name" }),
+        el("button", { class: "ab-pending hidden", "aria-label": "Review unsent changes", onclick: () => LOS.open("review") },
+          el("span", { html: icon("review"), style: { display: "contents" } }), el("span", { class: "badge" })),
+        el("button", { class: "tb ab-close hidden", title: "Close", "aria-label": "Close window", html: ICONS.close,
+          onclick: () => { const w = topWindow(); if (w) w.close(); } })));
+    const drawer = el("nav", { id: "drawer", "aria-label": "Programs and windows", "aria-hidden": "true" });
+    const shade = el("div", { id: "drawer-shade", onclick: () => closeDrawer() });
+    document.body.append(el("div", { id: "desktop" }), taskbar, startMenu(), appbar, shade, drawer);
+    renderAppbar();
     LOS.applyPrefs();
     renderDesktop();
     clock();

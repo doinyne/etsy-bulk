@@ -772,3 +772,83 @@ html.pocket #boot .logo { gap: 12px; }
 html.pocket #boot .logo svg { width: 64px; height: 64px; }
 html.pocket #boot .name { font-size: 34px; }
 html.pocket #boot .bar { width: 220px; }
+
+/* ======================================================================
+   Phones: title bar + menu drawer (like a mail app's), in place of the
+   taskbar and Start menu. The open window's own title bar moves up here.
+   ====================================================================== */
+#appbar, #drawer, #drawer-shade { display: none; }
+html.pocket { --appbar: 54px; }
+html.pocket #taskbar, html.pocket #start-menu { display: none !important; }
+html.pocket #desktop, html.t26.pocket #desktop { top: var(--appbar); bottom: 0; }
+html.pocket .window:not(.dialog) > .titlebar { display: none; }
+html.pocket .desk-icons { bottom: 8px; }
+
+html.pocket #appbar { display: flex; position: absolute; top: 0; left: 0; right: 0; height: var(--appbar); z-index: 150000;
+  align-items: center; gap: 6px; padding: 5px 5px; background: var(--face); box-shadow: var(--raised); }
+.ab-burger { min-width: 0 !important; width: 46px; height: 44px; padding: 0 !important; display: grid; place-items: center; flex: none; }
+.ab-burger svg { width: 22px; height: 20px; }
+.ab-title { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px;
+  background: linear-gradient(90deg, var(--title-a), var(--title-b)); color: #fff; font-weight: bold; }
+.ab-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.ab-name svg { width: 22px; height: 22px; }
+.ab-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.05em; }
+.ab-pending { border: 0; background: none; color: #fff; display: flex; align-items: center; gap: 4px; padding: 0 4px; flex: none; }
+.ab-pending svg { width: 20px; height: 20px; }
+.ab-pending .badge { background: #c00000; color: #fff; padding: 0 5px; font-weight: bold; box-shadow: 0 0 0 1px #fff; }
+#appbar .ab-close { width: 36px; height: 32px; flex: none; }
+#appbar .ab-close svg { width: 12px; height: 11px; }
+
+html.pocket #drawer-shade.open { display: block; position: fixed; inset: 0; z-index: 170000;
+  background: repeating-conic-gradient(rgba(0, 0, 0, 0.5) 0 25%, transparent 0 50%) 0 0 / 2px 2px; }
+html.pocket #drawer { display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; z-index: 170001;
+  width: min(320px, 86vw); padding: 3px; overflow-y: auto; background: var(--face);
+  box-shadow: var(--raised), 5px 0 0 rgba(0, 0, 0, 0.35);
+  transform: translateX(-110%); transition: transform 0.2s steps(5); visibility: hidden; }
+html.pocket #drawer.open { transform: none; visibility: visible; }
+.dr-head { display: flex; align-items: center; gap: 12px; padding: 18px 12px 16px; margin-bottom: 4px; color: #fff; flex: none;
+  background: linear-gradient(135deg, var(--title-a), #5b1a7a 60%, var(--amber)); }
+.dr-logo svg { width: 44px; height: 44px; }
+.dr-who { min-width: 0; }
+.dr-os { font-size: 1.35em; font-weight: bold; white-space: nowrap; }
+.dr-os b { color: #ffd27a; }
+.dr-shop { font-size: 0.9em; opacity: 0.92; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dr-section { padding: 10px 12px 4px; color: var(--shadow); font-size: 0.8em; font-weight: bold;
+  letter-spacing: 1px; text-transform: uppercase; flex: none; }
+.dr-item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 6px 10px 6px 12px;
+  border: 0; background: none; text-align: left; cursor: default; flex: none; }
+.dr-item svg { width: 28px; height: 28px; }
+.dr-item.active, .dr-item:active { background: var(--select); color: #fff; }
+.dr-item:focus { outline: 1px dotted var(--text); outline-offset: -3px; }
+.dr-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dr-count { flex: none; min-width: 30px; text-align: center; padding: 1px 6px; font-size: 0.9em;
+  background: var(--field); color: var(--text); box-shadow: var(--sunken); }
+.dr-count.hot { background: #c00000; color: #fff; box-shadow: none; font-weight: bold; }
+.dr-x { flex: none; width: 34px; height: 30px; display: grid; place-items: center; background: var(--face);
+  box-shadow: var(--raised); color: var(--text); }
+.dr-x svg { width: 10px; height: 9px; }
+.dr-x:active { box-shadow: var(--pressed); }
+.dr-sep { height: 2px; box-shadow: var(--groove); margin: 8px 4px; flex: none; }
+
+/* the same, in LeopardOS 26 */
+html.t26.pocket #appbar { background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 1px 0 var(--line); }
+html.t26 .ab-title { border-radius: 13px; background: linear-gradient(90deg, var(--accent), var(--accent-mid) 58%, var(--accent-2)); }
+html.t26 #appbar .ab-close { border-radius: 50%; width: 32px; background: rgba(255, 255, 255, 0.24); }
+html.t26 #appbar .ab-close svg { filter: invert(1); }
+html.t26 .ab-pending .badge { border-radius: 999px; background: #ff3b5c; box-shadow: none; }
+html.t26.pocket #drawer-shade.open { background: rgba(10, 0, 30, 0.4); }
+html.t26.pocket #drawer { border-radius: 0 20px 20px 0; padding: 8px 8px 8px 0; box-shadow: var(--win-shadow);
+  transition: transform 0.22s ease-out, visibility 0.22s; }
+html.t26 .dr-head { margin-left: 8px; border-radius: 16px; background: linear-gradient(135deg, var(--accent), var(--accent-mid) 60%, var(--accent-2)); }
+html.t26 .dr-section { color: var(--muted); padding-left: 20px; }
+html.t26 .dr-item { border-radius: 0 999px 999px 0; padding-left: 20px; }
+html.t26 .dr-item.active, html.t26 .dr-item:active { background: var(--sel-soft); color: var(--text); font-weight: 600; }
+html.t26 .dr-count { border-radius: 999px; box-shadow: none; background: var(--hover); }
+html.t26 .dr-count.hot { background: #ff3b5c; }
+html.t26 .dr-x { border-radius: 50%; box-shadow: none; background: var(--hover); }
+html.t26.dark .dr-x svg { filter: invert(1); }
+html.t26 .dr-sep { height: 1px; background: var(--line); box-shadow: none; margin-left: 20px; }
+html.pocket .review-head > .btn { white-space: normal; line-height: 1.2; }
+html.t26 #appbar .ab-close { box-shadow: none; }
+html.t26 #appbar .ab-close:active { transform: scale(0.92); }
