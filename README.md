@@ -132,5 +132,5 @@ When run this way, the files live next to `etsy_bulk.py` rather than in Document
 
 - **Tests:** `pip install -r requirements-dev.txt`, then `python -m pytest -q`. They run against a pretend Etsy shop (`tests/fake_etsy.py`), so you don't need a real shop.
 - **Try it by hand:** `python tests/demo_shop.py export` (or any command) uses a 447-listing pretend shop in `demo/`.
-- **The desktop (preview):** `python etsy_web.py` opens LeopardOS 97, a 1990s-style desktop in your browser for browsing and editing listings, sending changes and adding drafts. `python etsy_web.py --demo` runs it against the pretend shop, so you can play with it safely. It isn't in the packaged app yet.
+- **The desktop (preview):** `python etsy_web.py` opens LeopardOS, a 1990s-style desktop in your browser for browsing and editing listings, sending changes and adding drafts. It has a modern look (LeopardOS 26, with light and dark modes) and the classic LeopardOS 97 look: switch in Control Panel → Display. It also works on a phone-sized screen. `python etsy_web.py --demo` runs it against the pretend shop, so you can play with it safely. It isn't in the packaged app yet.
 - **Build the app:** `python build.py` builds for the computer you run it on, and writes a zip to `dist/`. To build the Windows and Mac versions, use the GitHub Actions workflow in `.github/workflows/build.yml`.
