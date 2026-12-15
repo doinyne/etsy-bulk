@@ -163,7 +163,7 @@
       { key: "sel", label: "", w: 30, c: true }, { key: "icon", label: "", w: 28, c: true },
       { key: "title", label: "Title", sort: (l) => l.title.toLowerCase() },
       { key: "section", label: "Section", w: 150, sort: (l) => l.section.toLowerCase() },
-      { key: "state", label: "Status", w: 78, sort: (l) => l.state },
+      { key: "state", label: "Status", w: 90, sort: (l) => l.state },
       { key: "price", label: "Price", w: 120, num: true, sort: (l) => l.minPrice },
       { key: "sizes", label: "Sizes", w: 56, num: true, sort: (l) => l.sizes },
       { key: "stock", label: "Stock", w: 60, num: true, sort: (l) => l.stock },

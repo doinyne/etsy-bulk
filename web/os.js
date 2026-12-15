@@ -1,4 +1,4 @@
-/* LeopardOS 97 core: API client, window manager, dialogs, menus, taskbar, boot. */
+/* LeopardOS core (26 and the classic 97 theme): API client, window manager, dialogs, menus, taskbar, boot. */
 (function () {
   "use strict";
   const LOS = (window.LOS = { apps: {}, state: null });
@@ -66,22 +66,39 @@
   };
 
   // ---------------------------------------------------------------- preferences
+  const saved = JSON.parse(localStorage.getItem("leopardos-prefs") || "{}");
+  if (!("theme" in saved)) delete saved.wall; // from before LeopardOS 26: let the new look pick its wallpaper
+  // theme: "26" (modern) or "97" (classic). mode: "auto" (follow the device), "light" or "dark".
+  // wall: "auto" means the theme's own wallpaper.
   const prefs = (LOS.prefs = Object.assign(
-    { wall: "teal", large: false, boot: true, sound: true },
-    JSON.parse(localStorage.getItem("leopardos-prefs") || "{}")));
+    { theme: "26", mode: "auto", wall: "auto", large: false, boot: true, sound: true }, saved));
   const WALLS = {
-    teal: "#008080", navy: "#000060", plum: "#5b1a7a", olive: "#6b6b24", slate: "#3a4a5a",
+    aurora: "aurora", teal: "#008080", navy: "#000060", plum: "#5b1a7a", olive: "#6b6b24", slate: "#3a4a5a",
     leopard: "leopard", clouds: "clouds",
   };
+  const PATTERNS = ["aurora", "leopard", "clouds"];
   LOS.WALLS = WALLS;
+  LOS.version = () => (prefs.theme === "97" ? "97" : "26");
+  LOS.logoHtml = (sup) => sup ? `Leopard<b>OS</b><sup>${LOS.version()}</sup>` : `Leopard<b>OS</b> ${LOS.version()}`;
+  LOS.wall = () => prefs.wall !== "auto" && WALLS[prefs.wall] ? prefs.wall : prefs.theme === "97" ? "teal" : "aurora";
+  const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+  LOS.isDark = () => prefs.theme !== "97" && (prefs.mode === "dark" || (prefs.mode === "auto" && darkQuery.matches));
   LOS.applyPrefs = function () {
     const root = document.documentElement;
     root.classList.toggle("large", !!prefs.large);
-    root.classList.remove("wall-leopard", "wall-clouds");
-    const w = WALLS[prefs.wall] || WALLS.teal;
-    if (w === "leopard" || w === "clouds") root.classList.add("wall-" + w);
+    root.classList.toggle("t26", prefs.theme !== "97");
+    root.classList.toggle("dark", LOS.isDark());
+    PATTERNS.forEach((n) => root.classList.remove("wall-" + n));
+    const w = WALLS[LOS.wall()];
+    if (PATTERNS.includes(w)) root.classList.add("wall-" + w);
     else root.style.setProperty("--desk", w);
+    document.title = "LeopardOS " + LOS.version();
+    const banner = document.getElementById("start-banner");
+    if (banner) banner.innerHTML = LOS.logoHtml();
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = LOS.isDark() ? "#14121c" : prefs.theme === "97" ? "#c0c0c0" : "#f4f1ff";
   };
+  darkQuery.addEventListener("change", () => LOS.applyPrefs());
   LOS.savePrefs = function () {
     localStorage.setItem("leopardos-prefs", JSON.stringify(prefs));
     LOS.applyPrefs();
@@ -180,7 +197,9 @@
 
     // size and place
     const d = desktop();
-    const dw = d.clientWidth, dh = d.clientHeight;
+    // LeopardOS 26's dock floats over the desktop: keep new windows clear of it.
+    const dock = !LOS.isPocket() && document.documentElement.classList.contains("t26") ? 72 : 0;
+    const dw = d.clientWidth, dh = d.clientHeight - dock;
     const width = Math.min(o.width || 520, dw - 16);
     const height = o.height ? Math.min(o.height, dh - 16) : null;
     win.style.width = width + "px";
@@ -474,7 +493,7 @@
     for (const app of Object.values(LOS.apps).filter((a) => a.start)) add(app.title, app.icon, () => LOS.open(app.id), app.startSep);
     add("Shut Down...", "shutdown", () => LOS.open("shutdown"), true);
     return el("div", { id: "start-menu", class: "hidden" },
-      el("div", { class: "banner", html: "Leopard<b>OS</b> 97" }), items);
+      el("div", { class: "banner", id: "start-banner", html: LOS.logoHtml() }), items);
   }
 
   function renderTray() {
@@ -511,7 +530,6 @@
   LOS.boot = async function () {
     LOS.applyPrefs();
     applyPocket();
-    document.title = "LeopardOS 97";
     const taskbar = el("div", { id: "taskbar" },
       el("button", { id: "start-btn", class: "btn", "aria-label": "Start",
         onclick: () => {
@@ -528,6 +546,7 @@
         el("button", { id: "tray-status", onclick: () => LOS.open("control") }),
         el("span", { id: "clock" })));
     document.body.append(el("div", { id: "desktop" }), taskbar, startMenu());
+    LOS.applyPrefs();
     renderDesktop();
     clock();
     document.getElementById("start-menu").addEventListener("keydown", (e) => {
@@ -542,10 +561,10 @@
     if (showBoot) {
       const boot = el("div", { id: "boot" },
         el("div", { class: "logo" }, el("span", { html: icon("paw"), style: { display: "contents" } }),
-          el("div", { class: "name", html: "Leopard<b>OS</b><sup>97</sup>" })),
+          el("div", { class: "name", html: LOS.logoHtml(true) })),
         el("div", { class: "sub", text: "BULK LISTING EDITION" }),
         el("div", { class: "bar" }, el("i")),
-        el("div", { class: "skip", text: "Click to skip" }));
+        el("div", { class: "skip", text: LOS.isPocket() ? "Tap to skip" : "Click to skip" }));
       document.body.append(boot);
       await Promise.race([new Promise((r) => setTimeout(r, 2200)), new Promise((r) => boot.addEventListener("click", r))]);
       boot.remove();
