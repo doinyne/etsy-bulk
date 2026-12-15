@@ -587,10 +587,17 @@ def free_port(preferred=8095):
             return s.getsockname()[1]
 
 
+class Server(ThreadingHTTPServer):
+    # A browser asks for the page's files all at once. The default queue holds 5
+    # waiting connections, so the rest were refused and parts of LeopardOS
+    # (whole apps) went missing at random.
+    request_queue_size = 128
+
+
 def serve(app, port=None, open_browser=True):
     port = port or free_port()
     holder = [port]
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, holder))
+    server = Server(("127.0.0.1", port), make_handler(app, holder))
     holder[0] = server.server_address[1]
     app.server = server
     url = f"http://127.0.0.1:{holder[0]}/"
