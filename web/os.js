@@ -56,6 +56,7 @@
       throw new Error("LeopardOS can't reach its helper program on your computer. " +
         "Is the LeopardOS window (the one with the text) still open?");
     }
+    if (r.status === 401) { location.href = "/login"; return new Promise(() => {}); } // logged off: go and log on
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
       const err = new Error(data.error || `Something went wrong (error ${r.status}).`);
@@ -528,7 +529,9 @@
       el("div", { class: "sep" }),
       ...apps.filter((a) => !a.soon).map((a) => item(a.icon, a.title, () => LOS.open(a.id))),
       el("div", { class: "sep" }),
-      item("shutdown", "Shut Down...", () => LOS.open("shutdown")));
+      LOS.state && LOS.state.hosted
+        ? item("key", "Log Off", async () => { await LOS.api("/api/logout", {}); location.href = "/login"; })
+        : item("shutdown", "Shut Down...", () => LOS.open("shutdown")));
   }
   function toggleStart() {
     const sm = document.getElementById("start-menu");
