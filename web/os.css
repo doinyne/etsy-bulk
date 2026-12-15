@@ -218,10 +218,10 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 8px 0; }
 
 #start-menu { position: absolute; left: 2px; bottom: 28px; z-index: 160000; display: flex;
   background: var(--face); box-shadow: var(--raised); padding: 3px; }
-#start-menu .banner { width: 26px; background: linear-gradient(0deg, var(--title-a), #5b1a7a 60%, var(--amber));
-  color: #fff; writing-mode: vertical-rl; transform: rotate(180deg); padding: 8px 4px;
-  font-size: 1.5em; font-weight: bold; letter-spacing: 1px; white-space: nowrap; }
-#start-menu .banner b { color: #ffd27a; }
+#start-menu .banner { flex: none; overflow: hidden; background: var(--shadow); color: var(--face);
+  writing-mode: vertical-rl; transform: rotate(180deg); padding: 10px 5px;
+  font-size: 20px; line-height: 1; font-weight: bold; letter-spacing: 1px; white-space: nowrap; }
+#start-menu .banner b { color: var(--hilite); }
 #start-menu .items { min-width: 230px; display: flex; flex-direction: column; overflow-y: auto; max-height: calc(100vh - 40px); }
 #start-menu .items button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none;
   padding: 5px 8px; text-align: left; cursor: default; white-space: nowrap; }
@@ -648,7 +648,8 @@ html.t26 .task-sep { border: 0; width: 1px; background: var(--line); margin: 8px
 html.t26 #start-menu { left: max(10px, calc(50% - 550px)); bottom: calc(10px + 54px + 8px); border-radius: 18px; padding: 6px;
   background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7);
   box-shadow: var(--win-shadow), inset 0 0 0 1px var(--glass-line); animation: los-fade 0.14s ease-out; }
-html.t26 #start-menu .banner { border-radius: 12px; background: linear-gradient(0deg, var(--accent), var(--accent-mid) 60%, var(--accent-2)); }
+html.t26 #start-menu .banner { border-radius: 12px; background: var(--hover); color: var(--muted); }
+html.t26 #start-menu .banner b { color: var(--text); }
 html.t26 #start-menu .items { padding-left: 4px; }
 html.t26 #start-menu .items button { border-radius: 9px; }
 html.t26 #start-menu .sep { height: 1px; background: var(--line); box-shadow: none; margin: 4px 8px; }
