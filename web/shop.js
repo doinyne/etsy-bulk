@@ -75,6 +75,14 @@
       ...Object.entries(STATUS).map(([k, v]) => el("option", { value: k, text: v })));
     const sectionSel = el("select", { onchange: () => { view.section = sectionSel.value; render(); }, style: { maxWidth: "150px" } });
     const changedBox = el("input", { type: "checkbox", onchange: () => { view.changed = changedBox.checked; render(); } });
+    // On a phone the column headers are hidden, so sorting moves into a drop-down.
+    const SORTS = [["title:1", "Title A-Z"], ["title:-1", "Title Z-A"], ["price:1", "Price: low to high"],
+      ["price:-1", "Price: high to low"], ["state:1", "Status"], ["stock:1", "Stock: lowest first"],
+      ["flag:-1", "Changes and problems first"]];
+    const sortSel = el("select", { onchange: () => {
+      const [key, dir] = sortSel.value.split(":");
+      view.sort = { key, dir: +dir }; render();
+    } }, ...SORTS.map(([v, t]) => el("option", { value: v, text: t })));
 
     const tool = (ic, label, action, needsSel = true, title) => {
       const b = el("button", { class: "btn tool", title: title || label, onclick: action }, iconEl(ic), el("span", { text: label }));
@@ -92,16 +100,17 @@
       tool("trash", "Delete", () => deleteDialog(selected())),
       el("span", { class: "sep" }),
       tool("download", "Download", () => LOS.downloadShop(), false, "Download my shop again from Etsy"));
-    const filters = el("div", { class: "toolbar" },
-      el("label", { class: "field" }, "Find:", search),
-      el("label", { class: "field" }, "Show:", statusSel),
-      el("label", { class: "field" }, "Section:", sectionSel),
-      el("label", { class: "field" }, changedBox, "Only unsent changes"));
+    const filters = el("div", { class: "toolbar filters" },
+      el("label", { class: "field find" }, el("span", { class: "desktop-only", text: "Find:" }), search),
+      el("label", { class: "field" }, el("span", { class: "desktop-only", text: "Show:" }), statusSel),
+      el("label", { class: "field" }, el("span", { class: "desktop-only", text: "Section:" }), sectionSel),
+      el("label", { class: "field pocket-only" }, sortSel),
+      el("label", { class: "field desktop-only" }, changedBox, "Only unsent changes"));
 
     const thead = el("thead");
     const tbody = el("tbody");
     const table = el("table", {}, el("colgroup"), thead, tbody);
-    const list = el("div", { class: "listview", tabindex: "0", "aria-label": "Listings" }, table);
+    const list = el("div", { class: "listview shoplist", tabindex: "0", "aria-label": "Listings" }, table);
     const empty = el("div", { class: "empty hidden" });
     list.append(empty);
 
@@ -213,6 +222,9 @@
       sectionSel.value = view.section;
       statusSel.value = view.status;
       changedBox.checked = view.changed;
+      const sortKey = `${view.sort.key}:${view.sort.dir}`;
+      if (!SORTS.some(([v]) => v === sortKey)) sortSel.append(el("option", { value: sortKey, text: "(sorted by column)" }));
+      sortSel.value = sortKey;
       view.rows = filtered();
       const ids = new Set(LOS.data.listings.map((l) => l.listing_id));
       [...view.sel].forEach((id) => { if (!ids.has(id)) view.sel.delete(id); });
@@ -285,7 +297,8 @@
       const tr = e.target.closest("tr");
       if (!tr) return;
       const i = +tr.dataset.i;
-      const isBox = e.target.matches("input[type=checkbox]");
+      const isBox = e.target.matches("input[type=checkbox]") || e.target.closest("td.c");
+      if (LOS.isPocket() && !isBox) return openProps(tr.dataset.id); // a tap opens it, the box selects
       focusRow(i, e.shiftKey, isBox || e.ctrlKey || e.metaKey);
       list.focus({ preventScroll: true });
     });

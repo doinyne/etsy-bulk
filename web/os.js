@@ -87,6 +87,19 @@
     LOS.applyPrefs();
   };
 
+  // ---------------------------------------------------------------- pocket mode (phones)
+  // On a narrow screen every window fills the screen, dialogs fit its width and
+  // everything gets bigger to tap. CSS does most of it, keyed off html.pocket.
+  const pocketQuery = matchMedia("(max-width: 700px), (max-height: 500px)");
+  LOS.isPocket = () => pocketQuery.matches;
+  const applyPocket = () => {
+    document.documentElement.classList.toggle("pocket", pocketQuery.matches);
+    LOS.emit("pocket", pocketQuery.matches);
+    LOS.emit("resize");
+  };
+  pocketQuery.addEventListener("change", applyPocket);
+  LOS.applyPocket = applyPocket;
+
   // ---------------------------------------------------------------- sound
   let audio = null;
   LOS.sound = function (kind) {
@@ -186,11 +199,11 @@
     win.style.top = Math.max(0, Math.min(y, dh - 40)) + "px";
 
     dragger(tb, (dx, dy, start) => {
-      if (w.maximized) return;
+      if (w.maximized || LOS.isPocket()) return;
       win.style.left = Math.min(Math.max(start.x + dx, 40 - win.offsetWidth), d.clientWidth - 40) + "px";
       win.style.top = Math.min(Math.max(start.y + dy, 0), d.clientHeight - 20) + "px";
     }, () => ({ x: win.offsetLeft, y: win.offsetTop }));
-    tb.addEventListener("dblclick", (e) => { if (!e.target.closest(".tb") && maxBtn) w.toggleMax(); });
+    tb.addEventListener("dblclick", (e) => { if (!e.target.closest(".tb") && maxBtn && !LOS.isPocket()) w.toggleMax(); });
     win.addEventListener("pointerdown", () => w.focus(), true);
 
     w.setTitle = (t) => { w.title = t; titleText.textContent = t; renderTasks(); };
@@ -239,7 +252,7 @@
   }
   function dragger(handle, move, start) {
     handle.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || e.target.closest("button")) return;
+      if (e.button !== 0 || e.target.closest("button") || LOS.isPocket()) return;
       e.preventDefault();
       const s = start(), sx = e.clientX, sy = e.clientY;
       handle.setPointerCapture(e.pointerId);
@@ -425,7 +438,10 @@
       const b = el("button", { class: "desk-icon", "aria-label": app.title,
         ondblclick: () => LOS.open(app.id),
         onkeydown: (e) => { if (e.key === "Enter") LOS.open(app.id); },
-        onclick: (e) => { box.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); b.classList.add("selected"); },
+        onclick: (e) => {
+          box.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); b.classList.add("selected");
+          if (LOS.isPocket()) LOS.open(app.id);
+        },
       }, el("span", { html: icon(app.icon), style: { display: "contents" } }),
         el("span", {}, app.title, app.soon ? el("div", { class: "soon", text: "(coming soon)" }) : null));
       box.append(b);
@@ -444,7 +460,7 @@
       if (w.modal) return;
       const b = el("button", { class: "btn" + (WM.top === w && !w.minimized ? " active" : ""), title: w.title,
         onclick: () => { if (WM.top === w && !w.minimized) w.minimize(); else w.restore(); } },
-        w.icon ? el("span", { html: icon(w.icon), style: { display: "contents" } }) : null, el("span", { text: w.title }));
+        w.icon ? el("span", { html: icon(w.icon), style: { display: "contents" } }) : null, el("span", { class: "label", text: w.title }));
       tasks.append(b);
     });
   }
@@ -494,6 +510,7 @@
   // ---------------------------------------------------------------- boot
   LOS.boot = async function () {
     LOS.applyPrefs();
+    applyPocket();
     document.title = "LeopardOS 97";
     const taskbar = el("div", { id: "taskbar" },
       el("button", { id: "start-btn", class: "btn", "aria-label": "Start",
