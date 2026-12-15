@@ -100,12 +100,17 @@
       tool("trash", "Delete", () => deleteDialog(selected())),
       el("span", { class: "sep" }),
       tool("download", "Download", () => LOS.downloadShop(), false, "Download my shop again from Etsy"));
+    // phones hide the column headings, so the select-all box gets a line of its own
+    const pocketAll = { box: el("input", { type: "checkbox", onchange: (e) => (e.target.checked ? selectAll() : (view.sel.clear(), paint())) }),
+      text: el("span", { text: "Select all" }) };
+    pocketAll.label = el("label", { class: "field pocket-only select-all" }, pocketAll.box, pocketAll.text);
     const filters = el("div", { class: "toolbar filters" },
       el("label", { class: "field find" }, el("span", { class: "desktop-only", text: "Find:" }), search),
       el("label", { class: "field" }, el("span", { class: "desktop-only", text: "Show:" }), statusSel),
       el("label", { class: "field" }, el("span", { class: "desktop-only", text: "Section:" }), sectionSel),
       el("label", { class: "field pocket-only" }, sortSel),
-      el("label", { class: "field desktop-only" }, changedBox, "Only unsent changes"));
+      el("label", { class: "field desktop-only" }, changedBox, "Only unsent changes"),
+      pocketAll.label);
 
     const thead = el("thead");
     const tbody = el("tbody");
@@ -253,6 +258,9 @@
       });
       const all = thead.querySelector("input");
       if (all) all.checked = view.rows.length > 0 && view.rows.every((l) => view.sel.has(l.listing_id));
+      pocketAll.box.checked = view.rows.length > 0 && view.rows.every((l) => view.sel.has(l.listing_id));
+      pocketAll.box.indeterminate = view.sel.size > 0 && !pocketAll.box.checked;
+      pocketAll.text.textContent = view.sel.size ? `${view.sel.size} of ${view.rows.length} selected` : `Select all ${view.rows.length}`;
       toolbar.querySelectorAll("[data-needs-sel]").forEach((b) => (b.disabled = !view.sel.size));
       const st = LOS.state || {};
       w.status([
