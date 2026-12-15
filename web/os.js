@@ -502,19 +502,7 @@
         onclick: () => { if (top === w) w.minimize(); else w.restore(); } },
         w.icon ? el("span", { html: icon(w.icon), style: { display: "contents" } }) : null, el("span", { class: "label", text: w.title })));
     }
-    renderAppbar();
   }
-
-  function renderAppbar() {
-    const bar = document.getElementById("appbar");
-    if (!bar) return;
-    const w = topWindow();
-    bar.querySelector(".ab-name").replaceChildren(
-      el("span", { html: icon(w && w.icon ? w.icon : "paw"), style: { display: "contents" } }),
-      el("span", { class: "ab-text", text: w ? w.title : "LeopardOS " + LOS.version() }));
-    bar.querySelector(".ab-close").classList.toggle("hidden", !w);
-  }
-  LOS.renderAppbar = renderAppbar;
 
   function startMenu() {
     return el("div", { id: "start-menu", class: "hidden", role: "menu" },
@@ -575,13 +563,8 @@
       el("button", { id: "start-btn", class: "btn", "aria-label": "Start", "aria-haspopup": "menu", onclick: toggleStart },
         el("span", { html: icon("paw"), style: { display: "contents" } }), el("span", { class: "label", text: "Start" })),
       el("div", { id: "tasks" }));
-    const appbar = el("div", { id: "appbar" },
-      el("div", { class: "ab-title" },
-        el("div", { class: "ab-name" }),
-        el("button", { class: "tb ab-close hidden", title: "Close", "aria-label": "Close window", html: ICONS.close,
-          onclick: () => { const w = topWindow(); if (w) w.close(); } })));
     const shade = el("div", { id: "start-shade", onclick: () => closeMenus() });
-    document.body.append(el("div", { id: "desktop" }), appbar, shade, startMenu(), taskbar);
+    document.body.append(el("div", { id: "desktop" }), shade, startMenu(), taskbar);
     LOS.applyPrefs();
     renderDesktop();
     renderTasks();

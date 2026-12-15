@@ -762,37 +762,23 @@ html.pocket #boot .name { font-size: 34px; }
 html.pocket #boot .bar { width: 220px; }
 
 /* ======================================================================
-   Phones: a title bar on top and the grey bar at the bottom as tabs:
+   Phones: no title bars, just the grey bar at the bottom as tabs:
    Start plus the five everyday programs. Start opens a sheet above the
    bar with the rest. The safe-area insets keep clear of an iPhone's
    notch, Dynamic Island and home indicator.
    ====================================================================== */
-#appbar { display: none; }
 html.pocket {
-  --appbar: 50px; --bar: 60px;
+  --bar: 60px;
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
 }
 html.pocket #desktop, html.t26.pocket #desktop {
-  top: calc(var(--appbar) + var(--safe-t)); bottom: calc(var(--bar) + var(--safe-b));
+  top: var(--safe-t); bottom: calc(var(--bar) + var(--safe-b));
   left: var(--safe-l); right: var(--safe-r); }
 html.pocket .window:not(.dialog) > .titlebar { display: none; }
 html.pocket .desk-logo svg { width: 72px; height: 72px; }
 html.pocket .desk-name { font-size: 1.9em; }
 html.pocket .desk-hint { display: none; }
-
-/* title bar */
-html.pocket #appbar { display: flex; position: absolute; top: 0; left: 0; right: 0; z-index: 150000;
-  height: calc(var(--appbar) + var(--safe-t)); align-items: center;
-  padding: calc(4px + var(--safe-t)) calc(4px + var(--safe-r)) 4px calc(4px + var(--safe-l));
-  background: var(--face); box-shadow: var(--raised); }
-.ab-title { flex: 1; min-width: 0; height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px;
-  background: linear-gradient(90deg, var(--title-a), var(--title-b)); color: #fff; font-weight: bold; }
-.ab-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.ab-name svg { width: 22px; height: 22px; flex: none; }
-.ab-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.05em; }
-#appbar .ab-close { width: 36px; height: 32px; flex: none; }
-#appbar .ab-close svg { width: 12px; height: 11px; }
 
 /* the bottom bar: six equal tabs, icon over a short name */
 html.pocket #taskbar { height: calc(var(--bar) + var(--safe-b)); z-index: 151000; gap: 3px; align-items: stretch;
@@ -826,12 +812,6 @@ html.pocket #start-menu .items .sm-x svg { width: 11px; height: 10px; }
 @keyframes los-sheet { from { transform: translateY(40px); opacity: 0; } }
 
 /* the same, in LeopardOS 26 */
-html.t26.pocket #appbar { background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(1.6);
-  backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 1px 0 var(--line); }
-html.t26 .ab-title { border-radius: 13px; background: linear-gradient(90deg, var(--accent), var(--accent-mid) 58%, var(--accent-2)); }
-html.t26 #appbar .ab-close { border-radius: 50%; width: 32px; background: rgba(255, 255, 255, 0.24); box-shadow: none; }
-html.t26 #appbar .ab-close svg { filter: invert(1); }
-html.t26 #appbar .ab-close:active { transform: scale(0.92); }
 html.t26.pocket #taskbar { left: 0; right: 0; bottom: 0; transform: none; width: auto; border-radius: 20px 20px 0 0; }
 html.t26.pocket #start-btn, html.t26.pocket #tasks .pin { height: auto; border-radius: 14px; }
 html.t26.pocket #start-btn { font-weight: 700; }
