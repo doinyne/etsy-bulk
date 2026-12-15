@@ -6,13 +6,18 @@ The desktop interface for the Etsy bulk tool: a 1990s-style desktop in your brow
     python etsy_web.py --demo     # a pretend 447-listing shop to play with
 
 It runs a small web server on this computer only (127.0.0.1) and opens your
-browser. Edits you make are written to the same listings.csv / variations.csv
+browser. To use it from a phone, it can also run on a server behind an https
+proxy with a password: see `--public-host` and `--password-file`, and
+tools/gcp/ for a ready-made Google Cloud setup. Edits you make are written to the same listings.csv / variations.csv
 the command line uses, and sending goes through the same checks and safety
 rules (dry run first, never overwrite newer changes, everything logged).
 """
 import argparse
 import base64
 import contextlib
+import getpass
+import hashlib
+import html
 import json
 import mimetypes
 import os
@@ -24,8 +29,9 @@ import threading
 import time
 import webbrowser
 from datetime import datetime
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import etsy_bulk as eb
 
@@ -35,6 +41,24 @@ WEB_DIR = os.path.join(ROOT, "web")
 LISTING_FIELDS = set(eb.EDITABLE)
 VARIATION_FIELDS = {"price", "quantity", "sku", "is_enabled"}
 MAX_UPLOAD = 25 * 1024 * 1024
+
+# Logging in, when LeopardOS runs on a server (see --password-file)
+SESSION_COOKIE = "leopardos_session"
+SESSION_SECONDS = 30 * 24 * 3600   # stay logged in on a phone for 30 days
+MAX_FAILURES = 5                    # wrong passwords from one address...
+LOCKOUT_SECONDS = 15 * 60           # ...within this time lock it out for a while
+PBKDF2_ROUNDS = 310_000
+
+
+def hash_password(password, salt=None, rounds=PBKDF2_ROUNDS):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, rounds)
+    return {"salt": salt.hex(), "rounds": rounds, "hash": digest.hex()}
+
+
+def password_matches(stored, password):
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(stored["salt"]), int(stored["rounds"]))
+    return secrets.compare_digest(digest.hex(), stored["hash"])
 
 
 class Busy(Exception):
@@ -104,12 +128,50 @@ class Job:
 # The app: everything the API can do
 # ----------------------------------------------------------------------------
 class App:
-    def __init__(self, demo=False, save_demo=None):
+    def __init__(self, demo=False, save_demo=None, password=None, public_host=None):
         self.demo, self.save_demo = demo, save_demo
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.RLock()
         self.job = None
         self.server = None
+        # on a server: the password (salted hash), the web address it's reached by,
+        # who is logged in (session id -> expiry) and recent wrong passwords per address
+        self.password, self.public_host = password, (public_host or "").lower() or None
+        self.sessions, self.failures = {}, {}
+
+    # -- logging in (only when a password is set) ------------------------------
+    def log_in(self, address, password):
+        """Returns (session id, None) or (None, "wrong" / "locked")."""
+        now = time.time()
+        with self.lock:
+            if len(self.failures) > 10000:
+                self.failures.clear()
+            recent = [t for t in self.failures.get(address, []) if now - t < LOCKOUT_SECONDS]
+            self.failures[address] = recent
+            if len(recent) >= MAX_FAILURES:
+                return None, "locked"
+        if not password_matches(self.password, password):
+            with self.lock:
+                self.failures.setdefault(address, []).append(now)
+            return None, "wrong"
+        sid = secrets.token_urlsafe(32)
+        with self.lock:
+            self.failures.pop(address, None)
+            self.sessions = {k: v for k, v in self.sessions.items() if v > now}
+            self.sessions[sid] = now + SESSION_SECONDS
+        return sid, None
+
+    def session_ok(self, sid):
+        with self.lock:
+            expires = self.sessions.get(sid or "")
+            if expires and expires > time.time():
+                return True
+            self.sessions.pop(sid or "", None)
+            return False
+
+    def log_out(self, sid):
+        with self.lock:
+            self.sessions.pop(sid or "", None)
 
     # -- jobs ----------------------------------------------------------------
     def start(self, kind, fn):
@@ -138,7 +200,7 @@ class App:
             pending = len(set(lc) | set(ic))
             problems = len(probs)
         return {
-            "demo": self.demo, "configured": configured,
+            "demo": self.demo, "configured": configured, "hosted": bool(self.password),
             "signed_in": os.path.exists(eb.TOKEN_FILE),
             "shop_name": snap.get("shop_name") or ("TheLeopardsPrints" if self.demo else None),
             "exported_at": snap.get("exported_at"),
@@ -479,6 +541,42 @@ def shown_value(v):
 # ----------------------------------------------------------------------------
 # HTTP
 # ----------------------------------------------------------------------------
+def login_page(message=""):
+    note = f'<p class="msg" role="alert">{html.escape(message, quote=False)}</p>' if message else ""
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LeopardOS">
+<meta name="theme-color" content="#008080">
+<title>Log on to LeopardOS</title>
+<style>
+  html, body {{ margin: 0; height: 100%; background: #008080; font: 16px Tahoma, Verdana, "Segoe UI", sans-serif; }}
+  body {{ display: grid; place-items: center; padding: 16px; box-sizing: border-box; }}
+  form {{ width: min(360px, 100%); background: #c0c0c0; padding: 3px;
+    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #dfdfdf, inset -2px -2px #808080, inset 2px 2px #fff; }}
+  h1 {{ margin: 0; padding: 6px 8px; font-size: 16px; color: #fff; background: linear-gradient(90deg, #000080, #1084d0); }}
+  .body {{ padding: 16px 14px 14px; display: flex; flex-direction: column; gap: 10px; }}
+  p {{ margin: 0; line-height: 1.4; }}
+  .msg {{ color: #a00000; font-weight: bold; }}
+  input {{ font: inherit; font-size: 16px; padding: 6px; border: 0; background: #fff;
+    box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a; }}
+  button {{ font: inherit; align-self: flex-end; min-width: 96px; min-height: 38px; border: 0; background: #c0c0c0;
+    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }}
+  button:active {{ box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; }}
+  .user {{ position: absolute; left: -9999px; }}
+</style></head>
+<body><form method="post" action="/login">
+  <h1>Log on to LeopardOS</h1>
+  <div class="body">
+    <p>Type your password to use LeopardOS.</p>{note}
+    <input class="user" name="username" value="leopardos" autocomplete="username" tabindex="-1" aria-hidden="true">
+    <input type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required autofocus>
+    <button type="submit">OK</button>
+  </div>
+</form></body></html>""".encode()
+
+
 def make_handler(app, port_holder):
     routes_get = {
         "/api/state": lambda q: app.state(),
@@ -500,9 +598,11 @@ def make_handler(app, port_holder):
         def log_message(self, *a):
             pass
 
-        def _send(self, status, body, ctype="application/json; charset=utf-8"):
+        def _send(self, status, body, ctype="application/json; charset=utf-8", headers=()):
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(status)
+            for name, value in headers:
+                self.send_header(name, value)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
@@ -513,7 +613,58 @@ def make_handler(app, port_holder):
         def _host_ok(self):
             # Only answer requests addressed to this computer (blocks DNS rebinding).
             host = (self.headers.get("Host") or "").lower()
+            if app.public_host and host == app.public_host:
+                return True
             return host in (f"127.0.0.1:{port_holder[0]}", f"localhost:{port_holder[0]}")
+
+        # -- logging in (only when a password is set) --
+        def _sid(self):
+            jar = SimpleCookie()
+            try:
+                jar.load(self.headers.get("Cookie") or "")
+            except CookieError:
+                return ""
+            morsel = jar.get(SESSION_COOKIE)
+            return morsel.value if morsel else ""
+
+        def _signed_in(self):
+            return not app.password or app.session_ok(self._sid())
+
+        def _address(self):
+            # behind the https proxy every request comes from 127.0.0.1; the proxy
+            # passes on the real address (and replaces any the visitor sent)
+            forwarded = self.headers.get("X-Forwarded-For")
+            if app.public_host and forwarded:
+                return forwarded.split(",")[-1].strip()
+            return self.client_address[0]
+
+        def _cookie(self, value, max_age):
+            secure = "; Secure" if app.public_host else ""
+            return ("Set-Cookie", f"{SESSION_COOKIE}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}")
+
+        def _redirect(self, where, headers=()):
+            self._send(303, b"", "text/plain", headers=[("Location", where), *headers])
+
+        def _login(self):
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if n > 4096:
+                return self._send(413, b"Too big.", "text/plain")
+            form = parse_qs(self.rfile.read(n).decode("utf-8", "replace"))
+            sid, why = app.log_in(self._address(), (form.get("password") or [""])[0])
+            if sid:
+                return self._redirect("/", [self._cookie(sid, SESSION_SECONDS)])
+            if why == "locked":
+                return self._send(429, login_page("Too many wrong passwords. Wait 15 minutes, then try again."),
+                                  "text/html; charset=utf-8")
+            time.sleep(1)  # slow down guessing
+            self._send(401, login_page("That password isn't right. Try again."), "text/html; charset=utf-8")
+
+        def _log_out(self):
+            app.log_out(self._sid())
+            self._send(200, {"ok": True}, headers=[self._cookie("", 0)])
 
         def _api_ok(self):
             return secrets.compare_digest(self.headers.get("X-Token") or "", app.token)
@@ -534,6 +685,12 @@ def make_handler(app, port_holder):
             if not self._host_ok():
                 return self._send(403, {"error": "forbidden"})
             path = unquote(urlparse(self.path).path)
+            if app.password and path == "/login":
+                return self._send(200, login_page(), "text/html; charset=utf-8")
+            if not self._signed_in():
+                if path.startswith("/api/"):
+                    return self._send(401, {"error": "Please log on again."})
+                return self._redirect("/login")
             if path.startswith("/api/"):
                 if not self._api_ok():
                     return self._send(403, {"error": "forbidden"})
@@ -545,9 +702,17 @@ def make_handler(app, port_holder):
             self._static(path)
 
         def do_POST(self):
-            if not self._host_ok() or not self._api_ok():
+            if not self._host_ok():
                 return self._send(403, {"error": "forbidden"})
             path = urlparse(self.path).path
+            if app.password and path == "/login":
+                return self._login()
+            if not self._signed_in():
+                return self._send(401, {"error": "Please log on again."})
+            if not self._api_ok():
+                return self._send(403, {"error": "forbidden"})
+            if app.password and path in ("/api/logout", "/api/quit"):
+                return self._log_out()  # on a server, Shut Down just logs you off
             if path not in routes_post:
                 return self._send(404, {"error": "not found"})
             try:
@@ -604,13 +769,52 @@ def serve(app, port=None, open_browser=True):
     return server, url
 
 
+def set_password(path):
+    """Ask for a new password (twice) and save it, salted and hashed, to path."""
+    while True:
+        first = getpass.getpass("New LeopardOS password (at least 10 characters): ")
+        if len(first) < 10:
+            print("That's too short. Use at least 10 characters.")
+            continue
+        if getpass.getpass("Type it again: ") != first:
+            print("Those didn't match. Try again.")
+            continue
+        break
+    save_password(path, first)
+    print(f"Password saved to {path}.")
+
+
+def save_password(path, password):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(hash_password(password), f)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="The desktop interface for the Etsy bulk tool.")
     ap.add_argument("--demo", action="store_true", help="use a pretend 447-listing shop")
     ap.add_argument("--port", type=int, help="port to use (default 8095)")
     ap.add_argument("--no-browser", action="store_true", help="don't open the browser")
     ap.add_argument("--demo-folder", help="with --demo: keep the pretend shop in this folder (default demo/)")
+    ap.add_argument("--password-file", help="ask for the password saved in this file (see --set-password)")
+    ap.add_argument("--set-password", action="store_true", help="with --password-file: choose the password, then stop")
+    ap.add_argument("--public-host", help="the web address an https proxy in front reaches this by, "
+                    "e.g. leopardos.example.com (needs --password-file)")
     args = ap.parse_args(argv)
+    if args.set_password:
+        if not args.password_file:
+            ap.error("--set-password needs --password-file PATH")
+        return set_password(args.password_file)
+    password = None
+    if args.password_file:
+        try:
+            with open(args.password_file, encoding="utf-8") as f:
+                password = json.load(f)
+        except (OSError, ValueError, KeyError):
+            ap.error(f"Couldn't read the password file {args.password_file}. Make one with --set-password.")
+    if args.public_host and not password:
+        ap.error("--public-host needs --password-file, so strangers can't use your shop.")
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(errors="replace")
@@ -621,15 +825,18 @@ def main(argv=None):
         sys.path.insert(0, os.path.join(ROOT, "tests"))
         from demo_shop import use_pretend_shop
         _, save = use_pretend_shop(*([os.path.abspath(args.demo_folder)] if args.demo_folder else []))
-        app = App(demo=True, save_demo=save)
+        app = App(demo=True, save_demo=save, password=password, public_host=args.public_host)
     else:
         if getattr(sys, "frozen", False):
             eb.set_workdir(eb.app_home())
         os.makedirs(eb.HERE, exist_ok=True)
-        app = App()
+        app = App(password=password, public_host=args.public_host)
 
     server, url = serve(app, args.port)
-    print(f"LeopardOS is running at {url}")
+    if args.public_host:
+        url = f"https://{args.public_host}/"
+        args.no_browser = True
+    print(f"LeopardOS is running at {url}", flush=True)
     print("Keep this window open while you use it. Close it (or press Ctrl+C) to stop.")
     if not args.no_browser:
         threading.Timer(0.5, lambda: OPEN_BROWSER(url)).start()
