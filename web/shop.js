@@ -52,7 +52,7 @@
   };
 
   // ---------------------------------------------------------------- My Shop window
-  LOS.register("shop", { title: "My Shop", icon: "shop", desktop: true, start: true, open: openShop });
+  LOS.register("shop", { title: "My Shop", short: "My Shop", icon: "shop", pin: 1, owns: (id) => id === "shop" || id.startsWith("props-"), open: openShop });
   let shopView = null; // the open My Shop window's render functions
   LOS.on("listings", () => { if (shopView && LOS.WM.get("shop")) shopView.render(); });
   LOS.on("state", () => { if (shopView && LOS.WM.get("shop") && LOS.data.loaded) shopView.paint(); });

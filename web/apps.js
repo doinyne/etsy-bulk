@@ -5,7 +5,7 @@
   const KIND = { apply: "Sent changes", create: "Created drafts", delete: "Deleted listings", error: "Problem report" };
 
   // ---------------------------------------------------------------- History
-  LOS.register("history", { title: "History", icon: "history", desktop: true, start: true, open: openHistory });
+  LOS.register("history", { title: "History", short: "History", icon: "history", pin: 4, open: openHistory });
   function openHistory() {
     if (LOS.WM.get("history")) return LOS.WM.get("history").restore();
     const logList = el("div", { class: "listview", style: { flex: "0 0 auto", height: "190px" } });
@@ -66,18 +66,19 @@
   }
 
   // ---------------------------------------------------------------- Control Panel
-  LOS.register("control", { title: "Control Panel", icon: "control", desktop: true, start: true, startSep: true, open: openControl });
+  LOS.register("control", { title: "Control Panel", short: "Control", icon: "control", pin: 5,
+    owns: (id) => ["control", "connection", "display", "sounds"].includes(id), open: openControl });
   function openControl() {
     if (LOS.WM.get("control")) return LOS.WM.get("control").restore();
     const item = (ic, label, fn) => el("button", { class: "desk-icon", ondblclick: fn, onkeydown: (e) => { if (e.key === "Enter") fn(); },
-      onclick: (e) => { grid.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); e.currentTarget.classList.add("selected"); } },
+      onclick: (e) => { grid.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); e.currentTarget.classList.add("selected"); if (LOS.isPocket()) fn(); } },
       el("span", { html: icon(ic), style: { display: "contents" } }), el("span", { text: label }));
     const grid = el("div", { class: "cp-grid" },
       item("key", "Etsy Connection", openConnection), item("display", "Display", openDisplay),
       item("sound", "Sounds", openSounds), item("paw", "About LeopardOS", () => LOS.open("about")));
     return LOS.WM.open({ id: "control", title: "Control Panel", icon: "control", width: 470, height: 300,
       body: el("div", { style: { display: "flex", flexDirection: "column", flex: "1" } }, grid),
-      status: ["Double-click an icon to open it."] });
+      status: [LOS.isPocket() ? "Tap an icon to open it." : "Double-click an icon to open it."] });
   }
   LOS.openConnection = openConnection;
   let connectionDraw = null;
@@ -193,7 +194,7 @@
     orders: ["Orders", "orders", "Send orders straight to your print partner and track them."],
   };
   for (const [id, [title, ic, text]] of Object.entries(soon)) {
-    LOS.register(id, { title, icon: ic, desktop: true, soon: true, open: () => LOS.WM.get(id) ? LOS.WM.get(id).restore() :
+    LOS.register(id, { title, icon: ic, start: true, soon: true, open: () => LOS.WM.get(id) ? LOS.WM.get(id).restore() :
       LOS.WM.open({ id, title, icon: ic, width: 400, resizable: false,
         body: el("div", {}, el("div", { class: "msg" }, iconEl(ic), el("div", {},
           el("p", { html: `<b>${LOS.h(title)}</b> is coming soon.` }), el("p", { text }))),
@@ -205,7 +206,8 @@
     start: ["Getting started", [
       "LeopardOS works on a copy of your shop. Download your shop (My Shop > File > Download my shop again), make your changes, then send them from Review Changes.",
       "Nothing goes to Etsy until you click Send in Review Changes, and you always see the changes first.",
-      "First time? Open Control Panel > Etsy Connection to add your Etsy app keys and sign in."]],
+      "First time? Open Control Panel > Etsy Connection to add your Etsy app keys and sign in.",
+      "The bar at the bottom holds your five everyday programs: My Shop, Review Changes, Add Listings, History and Control Panel. Start has everything else, plus a list of open windows you can switch between or close."]],
     shop: ["My Shop", [
       "Every listing is a row. Click a row to select it; Ctrl+click (Cmd+click on a Mac) or Shift+click to select several; use the tick boxes too.",
       "Double-click a listing (or press Enter) to open it and change its title, description, tags, section, prices and stock.",
@@ -250,7 +252,7 @@
     return w;
   }
 
-  LOS.register("about", { title: "About LeopardOS", icon: "paw", open: () => LOS.msgBox({ title: "About LeopardOS", icon: "paw",
+  LOS.register("about", { title: "About LeopardOS", icon: "paw", start: true, open: () => LOS.msgBox({ title: "About LeopardOS", icon: "paw",
     html: `<p style='font-size:1.4em;margin:0 0 6px'><b>Leopard<span style='color:#c8860a'>OS</span> ${LOS.version()}</b></p>` +
       "<p>Bulk Listing Edition, made for TheLeopardsPrints.</p>" +
       `<p>Listings available: ${LOS.h(LOS.state?.listing_count ?? 0)}<br>Mode: ${LOS.state?.demo ? "practice (pretend shop)" : "your real Etsy shop"}</p>` +
