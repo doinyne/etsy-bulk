@@ -4,7 +4,7 @@
   const { el, iconEl, plural, money } = LOS;
   const TITLE_MAX = 140;
 
-  LOS.register("wizard", { title: "Add Listings", icon: "add", desktop: true, start: true, open: openWizard });
+  LOS.register("wizard", { title: "Add Listings", short: "Add", icon: "add", pin: 3, open: openWizard });
 
   function openWizard() {
     if (LOS.WM.get("wizard")) return LOS.WM.get("wizard").restore();

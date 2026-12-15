@@ -3,7 +3,7 @@
   "use strict";
   const { el, iconEl, plural } = LOS;
 
-  LOS.register("review", { title: "Review Changes", icon: "review", desktop: true, start: true, open: openReview });
+  LOS.register("review", { title: "Review Changes", short: "Review", icon: "review", pin: 2, open: openReview });
   let view = null;
   LOS.on("listings", () => view && view.load());
 

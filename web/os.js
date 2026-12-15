@@ -283,7 +283,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (document.querySelector(".menu") || document.querySelector("#drawer.open")) return closeMenus();
+      if (document.querySelector(".menu") || !document.getElementById("start-menu")?.classList.contains("hidden")) return closeMenus();
       const top = WM.top;
       if (top && top.modal && top.escape !== false) top.close();
     }
@@ -293,7 +293,7 @@
   function closeMenus() {
     document.querySelectorAll(".menu").forEach((m) => m.remove());
     document.querySelectorAll(".menubar > button.open").forEach((b) => b.classList.remove("open"));
-    closeDrawer();
+    document.getElementById("start-shade")?.classList.remove("open");
     const sm = document.getElementById("start-menu");
     if (sm) { sm.classList.add("hidden"); document.getElementById("start-btn").classList.remove("active"); }
   }
@@ -324,8 +324,8 @@
     return m;
   };
   document.addEventListener("pointerdown", (e) => {
-    // (taps inside the phone drawer, or on its button, must not close it before they land)
-    if (!e.target.closest(".menu, .menubar > button, #start-menu, #start-btn, #drawer, .ab-burger")) closeMenus();
+    // (taps inside a menu or the Start menu must not close it before they land)
+    if (!e.target.closest(".menu, .menubar > button, #start-menu, #start-btn")) closeMenus();
   });
 
   function menubar(spec, w) {
@@ -452,48 +452,59 @@
     try { return app.open(...args); } catch (e) { console.error(e); LOS.error(e); }
   };
 
-  function renderDesktop() {
-    const box = el("div", { class: "desk-icons" });
-    for (const app of Object.values(LOS.apps).filter((a) => a.desktop)) {
-      const b = el("button", { class: "desk-icon", "aria-label": app.title,
-        ondblclick: () => LOS.open(app.id),
-        onkeydown: (e) => { if (e.key === "Enter") LOS.open(app.id); },
-        onclick: (e) => {
-          box.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); b.classList.add("selected");
-          if (LOS.isPocket()) LOS.open(app.id);
-        },
-      }, el("span", { html: icon(app.icon), style: { display: "contents" } }),
-        el("span", {}, app.title, app.soon ? el("div", { class: "soon", text: "(coming soon)" }) : null));
-      box.append(b);
-    }
-    desktop().append(box);
-    desktop().addEventListener("pointerdown", (e) => {
-      if (e.target === desktop() || e.target === box) box.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
-    });
-  }
-
-  function renderTasks() {
-    const tasks = document.getElementById("tasks");
-    if (!tasks) return;
-    tasks.replaceChildren();
-    WM.wins.forEach((w) => {
-      if (w.modal) return;
-      const b = el("button", { class: "btn" + (WM.top === w && !w.minimized ? " active" : ""), title: w.title,
-        onclick: () => { if (WM.top === w && !w.minimized) w.minimize(); else w.restore(); } },
-        w.icon ? el("span", { html: icon(w.icon), style: { display: "contents" } }) : null, el("span", { class: "label", text: w.title }));
-      tasks.append(b);
-    });
-    renderAppbar();
-  }
-
-  // ---------------------------------------------------------------- phones: app bar + drawer
-  // On a phone the taskbar and Start menu give way to a title bar along the top with a
-  // menu button, which slides out a drawer of programs and open windows.
+  // The bottom bar holds the five everyday programs (apps registered with `pin`); the
+  // Start menu holds everything else. On a phone the bar is a row of big buttons and
+  // the window's title moves to a bar along the top.
+  const pinned = () => Object.values(LOS.apps).filter((a) => a.pin).sort((a, b) => a.pin - b.pin);
+  const owns = (app, w) => (app.owns ? app.owns(w.id) : w.id === app.id);
   function topWindow() {
     let best = null;
     WM.wins.forEach((w) => { if (!w.modal && !w.minimized && (!best || +w.el.style.zIndex > +best.el.style.zIndex)) best = w; });
     return best;
   }
+
+  function renderDesktop() {
+    // no icons on the desktop any more: just the logo, for when every window is closed
+    desktop().append(el("div", { class: "desk-logo", "aria-hidden": "true" },
+      el("span", { html: icon("paw"), style: { display: "contents" } }),
+      el("div", { class: "desk-name", html: LOS.logoHtml() }),
+      el("div", { class: "desk-hint", text: "Pick a program from the bar below, or press Start." })));
+  }
+
+  function renderTasks() {
+    const tasks = document.getElementById("tasks");
+    if (!tasks) return;
+    const st = LOS.state || {};
+    const top = topWindow();
+    tasks.replaceChildren();
+    for (const app of pinned()) {
+      const mine = [...WM.wins.values()].filter((w) => !w.modal && owns(app, w));
+      // on a phone the tab stands for all its windows; on a big screen they have their own buttons
+      const active = top && (top.id === app.id || (LOS.isPocket() && owns(app, top)));
+      const badge = app.id === "review" ? st.pending_listings :
+        app.id === "control" && st.configured === false && !st.demo ? "!" : null;
+      tasks.append(el("button", {
+        class: "btn pin" + (active ? " active" : "") + (mine.length ? " running" : ""),
+        title: app.title, "aria-label": app.title + (badge ? ` (${badge})` : ""), "aria-pressed": active ? "true" : "false",
+        onclick: () => {
+          if (active && !LOS.isPocket()) mine.forEach((w) => w.minimize());
+          else LOS.open(app.id);
+        } },
+        el("span", { class: "pin-ico", html: icon(app.icon) }),
+        el("span", { class: "label full", text: app.title }), el("span", { class: "label short", text: app.short || app.title }),
+        badge ? el("span", { class: "pin-badge", text: badge }) : null));
+    }
+    // on a big screen, other open windows (a listing's Properties, Help...) get a button too
+    const others = [...WM.wins.values()].filter((w) => !w.modal && !(LOS.apps[w.id] && LOS.apps[w.id].pin));
+    if (others.length) tasks.append(el("span", { class: "task-sep" }));
+    for (const w of others) {
+      tasks.append(el("button", { class: "btn task" + (top === w ? " active" : ""), title: w.title,
+        onclick: () => { if (top === w) w.minimize(); else w.restore(); } },
+        w.icon ? el("span", { html: icon(w.icon), style: { display: "contents" } }) : null, el("span", { class: "label", text: w.title })));
+    }
+    renderAppbar();
+  }
+
   function renderAppbar() {
     const bar = document.getElementById("appbar");
     if (!bar) return;
@@ -502,98 +513,49 @@
       el("span", { html: icon(w && w.icon ? w.icon : "paw"), style: { display: "contents" } }),
       el("span", { class: "ab-text", text: w ? w.title : "LeopardOS " + LOS.version() }));
     bar.querySelector(".ab-close").classList.toggle("hidden", !w);
-    const st = LOS.state || {};
-    const pend = bar.querySelector(".ab-pending");
-    pend.classList.toggle("hidden", !st.pending_listings);
-    pend.querySelector(".badge").textContent = st.pending_listings || "";
-    pend.title = `${plural(st.pending_listings || 0, "listing")} with unsent changes`;
   }
   LOS.renderAppbar = renderAppbar;
 
-  function closeDrawer() {
-    const d = document.getElementById("drawer");
-    if (!d || !d.classList.contains("open")) return;
-    d.classList.remove("open");
-    d.setAttribute("aria-hidden", "true");
-    document.getElementById("drawer-shade").classList.remove("open");
-  }
-  LOS.closeDrawer = closeDrawer;
-  function openDrawer() {
-    closeMenus();
-    const st = LOS.state || {};
-    const d = document.getElementById("drawer");
-    const top = topWindow();
-    const item = (ic, label, action, o = {}) => el("button", { class: "dr-item" + (o.active ? " active" : ""),
-      onclick: () => { closeDrawer(); action(); } },
-      iconEl(ic), el("span", { class: "dr-label", text: label }),
-      o.count ? el("span", { class: "dr-count" + (o.hot ? " hot" : ""), text: o.count }) : null,
-      o.close ? el("span", { class: "dr-x", role: "button", "aria-label": "Close " + label, html: ICONS.close,
-        onclick: async (e) => { e.stopPropagation(); await o.close(); openDrawer(); } }) : null);
-    const wins = [...WM.wins.values()].filter((w) => !w.modal);
-    const apps = Object.values(LOS.apps).filter((a) => a.start);
-    d.replaceChildren(
-      el("div", { class: "dr-head" }, iconEl("paw", "dr-logo"),
-        el("div", { class: "dr-who" }, el("div", { class: "dr-os", html: LOS.logoHtml() }),
-          el("div", { class: "dr-shop", text: st.demo ? "TheLeopardsPrints · practice shop" :
-            st.shop_name || (st.signed_in ? "Your Etsy shop" : "Not connected to Etsy yet") }))),
-      wins.length ? el("div", { class: "dr-section", text: "Open windows" }) : null,
-      ...wins.map((w) => item(w.icon || "paper", w.title, () => w.restore(), { active: w === top, close: () => w.close() })),
-      wins.length ? item("computer", "Show the desktop", () => wins.forEach((w) => w.minimize())) : null,
-      el("div", { class: "dr-section", text: "Programs" }),
-      ...apps.map((a) => item(a.icon, a.title, () => LOS.open(a.id), {
-        count: a.id === "review" ? st.pending_listings : a.id === "shop" ? st.listing_count : null,
-        hot: a.id === "review" })),
-      el("div", { class: "dr-sep" }),
-      item("shutdown", "Shut Down...", () => LOS.open("shutdown")));
-    d.classList.add("open");
-    d.removeAttribute("aria-hidden");
-    document.getElementById("drawer-shade").classList.add("open");
-    d.scrollTop = 0;
-    setTimeout(() => d.querySelector(".dr-item")?.focus({ preventScroll: true }), 0);
-  }
-  LOS.openDrawer = openDrawer;
-
-  // swipe in from the left edge to open the drawer, swipe it left to close it
-  let swipe = null;
-  document.addEventListener("touchstart", (e) => {
-    if (!LOS.isPocket() || e.touches.length !== 1) return;
-    const t = e.touches[0], open = !!document.querySelector("#drawer.open");
-    swipe = (open || t.clientX < 22) ? { x: t.clientX, y: t.clientY, open } : null;
-  }, { passive: true });
-  document.addEventListener("touchmove", (e) => {
-    if (!swipe) return;
-    const t = e.touches[0], dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y);
-    if (dy > 40) { swipe = null; return; }
-    if (!swipe.open && dx > 60) { swipe = null; openDrawer(); }
-    else if (swipe.open && dx < -60) { swipe = null; closeDrawer(); }
-  }, { passive: true });
-  document.addEventListener("touchend", () => { swipe = null; });
-
   function startMenu() {
-    const items = el("div", { class: "items" });
-    const add = (label, ic, action, sep) => {
-      if (sep) items.append(el("div", { class: "sep" }));
-      items.append(el("button", { onclick: () => { closeMenus(); action(); } }, iconEl(ic), el("span", { text: label })));
-    };
-    for (const app of Object.values(LOS.apps).filter((a) => a.start)) add(app.title, app.icon, () => LOS.open(app.id), app.startSep);
-    add("Shut Down...", "shutdown", () => LOS.open("shutdown"), true);
-    return el("div", { id: "start-menu", class: "hidden" },
-      el("div", { class: "banner", id: "start-banner", html: LOS.logoHtml() }), items);
+    return el("div", { id: "start-menu", class: "hidden", role: "menu" },
+      el("div", { class: "banner", id: "start-banner", html: LOS.logoHtml() }), el("div", { class: "items" }));
+  }
+  function fillStartMenu() {
+    const items = document.querySelector("#start-menu .items");
+    const top = topWindow();
+    const item = (ic, label, action, o = {}) => el("button", { role: "menuitem", class: o.active ? "active" : "",
+      onclick: () => { closeMenus(); action(); } },
+      iconEl(ic), el("span", { class: "sm-label" }, label, o.note ? el("small", { text: o.note }) : null),
+      o.close ? el("span", { class: "sm-x", role: "button", "aria-label": "Close " + label, html: ICONS.close,
+        onclick: async (e) => { e.stopPropagation(); await o.close(); fillStartMenu(); } }) : null);
+    const heading = (t) => el("div", { class: "sm-head", text: t });
+    const wins = [...WM.wins.values()].filter((w) => !w.modal);
+    const apps = Object.values(LOS.apps).filter((a) => a.start && !a.pin);
+    items.replaceChildren(
+      ...(wins.length ? [heading("Open windows"),
+        ...wins.map((w) => item(w.icon || "paper", w.title, () => w.restore(), { active: w === top, close: () => w.close() })),
+        el("div", { class: "sep" })] : []),
+      heading("Coming soon"),
+      ...apps.filter((a) => a.soon).map((a) => item(a.icon, a.title, () => LOS.open(a.id))),
+      el("div", { class: "sep" }),
+      ...apps.filter((a) => !a.soon).map((a) => item(a.icon, a.title, () => LOS.open(a.id))),
+      el("div", { class: "sep" }),
+      item("shutdown", "Shut Down...", () => LOS.open("shutdown")));
+  }
+  function toggleStart() {
+    const sm = document.getElementById("start-menu");
+    const show = sm.classList.contains("hidden");
+    closeMenus();
+    if (!show) return;
+    fillStartMenu();
+    sm.classList.remove("hidden");
+    document.getElementById("start-btn").classList.add("active");
+    document.getElementById("start-shade").classList.add("open");
+    if (!LOS.isPocket()) sm.querySelector("button").focus({ preventScroll: true });
   }
 
   function renderTray() {
-    const st = LOS.state || {};
-    const tray = document.getElementById("tray-status");
-    const pend = document.getElementById("tray-pending");
-    if (!tray) return;
-    const ok = st.signed_in && st.configured;
-    tray.innerHTML = icon(ok ? "globe" : "error");
-    tray.title = st.demo ? "Connected to the pretend shop (practice mode)" :
-      ok ? `Connected to Etsy${st.shop_name ? " as " + st.shop_name : ""}` : "Not connected to Etsy. Open Control Panel.";
-    pend.classList.toggle("hidden", !st.pending_listings);
-    pend.querySelector(".badge").textContent = st.pending_listings || "";
-    pend.title = `${plural(st.pending_listings || 0, "listing")} with unsent changes. Click to review.`;
-    renderAppbar();
+    renderTasks();
   }
 
   LOS.refreshState = async function () {
@@ -601,51 +563,28 @@
       LOS.state = await LOS.api("/api/state");
       renderTray();
       LOS.emit("state", LOS.state);
-    } catch (e) { /* the tray shows it next time */ }
+    } catch (e) { /* shown again on the next refresh */ }
     return LOS.state;
   };
-
-  function clock() {
-    const c = document.getElementById("clock");
-    const tick = () => { c.textContent = new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); };
-    tick();
-    setInterval(tick, 10000);
-  }
 
   // ---------------------------------------------------------------- boot
   LOS.boot = async function () {
     LOS.applyPrefs();
     applyPocket();
     const taskbar = el("div", { id: "taskbar" },
-      el("button", { id: "start-btn", class: "btn", "aria-label": "Start",
-        onclick: () => {
-          const sm = document.getElementById("start-menu");
-          const show = sm.classList.contains("hidden");
-          closeMenus();
-          if (show) { sm.classList.remove("hidden"); document.getElementById("start-btn").classList.add("active");
-            sm.querySelector("button").focus(); }
-        } }, el("span", { html: icon("paw"), style: { display: "contents" } }), "Start"),
-      el("div", { id: "tasks" }),
-      el("div", { id: "tray" },
-        el("button", { id: "tray-pending", class: "hidden", onclick: () => LOS.open("review") },
-          el("span", { html: icon("review"), style: { display: "contents" } }), el("span", { class: "badge" })),
-        el("button", { id: "tray-status", onclick: () => LOS.open("control") }),
-        el("span", { id: "clock" })));
+      el("button", { id: "start-btn", class: "btn", "aria-label": "Start", "aria-haspopup": "menu", onclick: toggleStart },
+        el("span", { html: icon("paw"), style: { display: "contents" } }), el("span", { class: "label", text: "Start" })),
+      el("div", { id: "tasks" }));
     const appbar = el("div", { id: "appbar" },
-      el("button", { class: "btn ab-burger", "aria-label": "Menu", title: "Menu", html: ICONS.burger, onclick: () => openDrawer() }),
       el("div", { class: "ab-title" },
         el("div", { class: "ab-name" }),
-        el("button", { class: "ab-pending hidden", "aria-label": "Review unsent changes", onclick: () => LOS.open("review") },
-          el("span", { html: icon("review"), style: { display: "contents" } }), el("span", { class: "badge" })),
         el("button", { class: "tb ab-close hidden", title: "Close", "aria-label": "Close window", html: ICONS.close,
           onclick: () => { const w = topWindow(); if (w) w.close(); } })));
-    const drawer = el("nav", { id: "drawer", "aria-label": "Programs and windows", "aria-hidden": "true" });
-    const shade = el("div", { id: "drawer-shade", onclick: () => closeDrawer() });
-    document.body.append(el("div", { id: "desktop" }), taskbar, startMenu(), appbar, shade, drawer);
-    renderAppbar();
+    const shade = el("div", { id: "start-shade", onclick: () => closeMenus() });
+    document.body.append(el("div", { id: "desktop" }), appbar, shade, startMenu(), taskbar);
     LOS.applyPrefs();
     renderDesktop();
-    clock();
+    renderTasks();
     document.getElementById("start-menu").addEventListener("keydown", (e) => {
       const btns = [...document.querySelectorAll("#start-menu button")];
       const i = btns.indexOf(document.activeElement);
