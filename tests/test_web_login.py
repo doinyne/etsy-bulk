@@ -160,6 +160,58 @@ def test_sessions_expire(hosted):
     assert v.request("GET", "/api/state")[0] == 401
 
 
+def app_with_file(path, password=PASSWORD, salt=b"0123456789abcdef"):
+    return etsy_web.App(password=etsy_web.hash_password(password, salt=salt, rounds=1000),
+                        public_host=HOST, state_file=str(path))
+
+
+def test_a_restart_keeps_you_logged_on(shop, tmp_path):
+    path = tmp_path / "logins.json"
+    before = app_with_file(path)
+    sid, _ = before.log_in("203.0.113.7", PASSWORD)
+    after = app_with_file(path)
+    assert after.session_ok(sid)
+    assert after.token == before.token  # pages already open keep working
+    after.log_out(sid)
+    assert not app_with_file(path).session_ok(sid)  # logging off sticks too
+
+
+def test_changing_the_password_logs_everyone_off(shop, tmp_path):
+    path = tmp_path / "logins.json"
+    before = app_with_file(path)
+    sid, _ = before.log_in("203.0.113.7", PASSWORD)
+    after = app_with_file(path, password="a different password")
+    assert not after.session_ok(sid) and after.token != before.token
+
+
+def test_expired_logins_arent_brought_back(shop, tmp_path):
+    path = tmp_path / "logins.json"
+    app = app_with_file(path)
+    sid, _ = app.log_in("203.0.113.7", PASSWORD)
+    app.sessions = {k: 1 for k in app.sessions}
+    app._save_logins()
+    assert not app_with_file(path).session_ok(sid)
+
+
+def test_the_logins_file_cant_be_used_to_log_on(shop, tmp_path):
+    path = tmp_path / "logins.json"
+    app = app_with_file(path)
+    sid, _ = app.log_in("203.0.113.7", PASSWORD)
+    text = path.read_text()
+    assert sid not in text
+    assert not any(app.session_ok(k) for k in etsy_web.json.loads(text)["sessions"])
+    if os.name == "posix":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_a_damaged_logins_file_starts_fresh(shop, tmp_path):
+    path = tmp_path / "logins.json"
+    for junk in ("", "not json", "[]", "{}", '{"password": 1}'):
+        path.write_text(junk)
+        app = app_with_file(path)
+        assert app.sessions == {} and app.log_in("203.0.113.7", PASSWORD)[0]
+
+
 def test_password_file_holds_no_password(tmp_path):
     path = tmp_path / "secret" / "password.json"
     etsy_web.save_password(str(path), PASSWORD)

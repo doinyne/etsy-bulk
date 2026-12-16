@@ -128,7 +128,7 @@ class Job:
 # The app: everything the API can do
 # ----------------------------------------------------------------------------
 class App:
-    def __init__(self, demo=False, save_demo=None, password=None, public_host=None):
+    def __init__(self, demo=False, save_demo=None, password=None, public_host=None, state_file=None):
         self.demo, self.save_demo = demo, save_demo
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.RLock()
@@ -138,8 +138,39 @@ class App:
         # who is logged in (session id -> expiry) and recent wrong passwords per address
         self.password, self.public_host = password, (public_host or "").lower() or None
         self.sessions, self.failures = {}, {}
+        self.state_file = state_file if password else None
+        self._load_logins()
 
     # -- logging in (only when a password is set) ------------------------------
+    @staticmethod
+    def _key(sid):
+        # only a fingerprint is kept, so the saved file can't be used to log on
+        return hashlib.sha256((sid or "").encode()).hexdigest()
+
+    def _load_logins(self):
+        """Stay logged on (and keep open pages working) when the server restarts."""
+        if not self.state_file:
+            return
+        try:
+            with open(self.state_file, encoding="utf-8") as f:
+                saved = json.load(f)
+            if saved["password"] != self.password["hash"]:
+                return  # the password was changed: everyone logs on again
+            now = time.time()
+            self.sessions = {k: float(v) for k, v in saved["sessions"].items() if float(v) > now}
+            self.token = str(saved["token"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass  # no file yet, or unreadable: start fresh
+
+    def _save_logins(self):
+        if not self.state_file:
+            return
+        tmp = self.state_file + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"password": self.password["hash"], "token": self.token, "sessions": self.sessions}, f)
+        os.replace(tmp, self.state_file)
+
     def log_in(self, address, password):
         """Returns (session id, None) or (None, "wrong" / "locked")."""
         now = time.time()
@@ -158,20 +189,22 @@ class App:
         with self.lock:
             self.failures.pop(address, None)
             self.sessions = {k: v for k, v in self.sessions.items() if v > now}
-            self.sessions[sid] = now + SESSION_SECONDS
+            self.sessions[self._key(sid)] = now + SESSION_SECONDS
+            self._save_logins()
         return sid, None
 
     def session_ok(self, sid):
         with self.lock:
-            expires = self.sessions.get(sid or "")
+            expires = self.sessions.get(self._key(sid))
             if expires and expires > time.time():
                 return True
-            self.sessions.pop(sid or "", None)
+            self.sessions.pop(self._key(sid), None)
             return False
 
     def log_out(self, sid):
         with self.lock:
-            self.sessions.pop(sid or "", None)
+            if self.sessions.pop(self._key(sid), None):
+                self._save_logins()
 
     # -- jobs ----------------------------------------------------------------
     def start(self, kind, fn):
@@ -813,6 +846,8 @@ def main(argv=None):
                 password = json.load(f)
         except (OSError, ValueError, KeyError):
             ap.error(f"Couldn't read the password file {args.password_file}. Make one with --set-password.")
+    # who is logged on, kept next to the password so a restart or update doesn't log anyone off
+    state_file = args.password_file and os.path.join(os.path.dirname(os.path.abspath(args.password_file)), "logins.json")
     if args.public_host and not password:
         ap.error("--public-host needs --password-file, so strangers can't use your shop.")
     for stream in (sys.stdout, sys.stderr):
@@ -825,12 +860,12 @@ def main(argv=None):
         sys.path.insert(0, os.path.join(ROOT, "tests"))
         from demo_shop import use_pretend_shop
         _, save = use_pretend_shop(*([os.path.abspath(args.demo_folder)] if args.demo_folder else []))
-        app = App(demo=True, save_demo=save, password=password, public_host=args.public_host)
+        app = App(demo=True, save_demo=save, password=password, public_host=args.public_host, state_file=state_file)
     else:
         if getattr(sys, "frozen", False):
             eb.set_workdir(eb.app_home())
         os.makedirs(eb.HERE, exist_ok=True)
-        app = App(password=password, public_host=args.public_host)
+        app = App(password=password, public_host=args.public_host, state_file=state_file)
 
     server, url = serve(app, args.port)
     if args.public_host:
