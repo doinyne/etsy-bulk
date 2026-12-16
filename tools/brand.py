@@ -5,7 +5,7 @@ The BatchwiseLab logo: one drawing, every version of it.
     python tools/brand.py
 
 Change the pixels here and run it again. It writes web/brand.js (used by the app),
-web/logo.svg (browser tab), web/wordmark.svg (log-on and privacy pages) and
+web/logo.svg (browser tab), web/wordmark.svg (log-on page, on black) and
 web/apple-touch-icon.png (the icon on a phone's home screen).
 """
 import os
@@ -117,7 +117,7 @@ def files():
                      f"window.BRAND = {{\n  flask: '{flask()}',\n  flaskOutlined: '{flask(True)}',\n"
                      f"  wordmark: '{wordmark()}',\n}};\n").encode(),
         "logo.svg": flask().encode(),
-        "wordmark.svg": wordmark("#000", "#8a5200").encode(),
+        "wordmark.svg": wordmark("#fff", "#ffb627").encode(),
         "apple-touch-icon.png": png(),
     }
 

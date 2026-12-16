@@ -602,7 +602,8 @@ def login_page(message=""):
   button {{ font: inherit; align-self: flex-end; min-width: 96px; min-height: 38px; border: 0; background: #c0c0c0;
     box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }}
   button:active {{ box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; }}
-  .name {{ align-self: center; margin: 6px 0 4px; }}
+  .name {{ background: #000; padding: 18px 0; display: grid; place-items: center;
+    box-shadow: inset -1px -1px #fff, inset 1px 1px #808080; }}
   .user {{ position: absolute; left: -9999px; }}
   .foot {{ font-size: 14px; }}
   .foot a {{ color: #0000b0; display: inline-block; padding: 8px 0; }}
@@ -610,7 +611,7 @@ def login_page(message=""):
 <body><form method="post" action="/login">
   <h1>Log on to BatchwiseLab</h1>
   <div class="body">
-    <img class="name" src="/wordmark.svg" alt="" height="28">
+    <div class="name"><img src="/wordmark.svg" alt="" width="264" height="28"></div>
     <p>Type your password to use BatchwiseLab.</p>{note}
     <input class="user" name="username" value="leopardos" autocomplete="username" tabindex="-1" aria-hidden="true">
     <input type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required autofocus>
