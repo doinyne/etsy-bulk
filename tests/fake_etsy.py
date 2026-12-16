@@ -49,6 +49,12 @@ CREATE_FIELDS = UPDATE_FIELDS - {"state", "featured_rank"} | {
     "quantity", "price", "readiness_state_id", "styles", "image_ids",
 }
 WHO_MADE = {"i_did", "someone_else", "collective"}
+WHEN_MADE = {"made_to_order", "2010_2019", "2007_2009", "before_2007", "2000_2006", "before_1700", "1700s", "1800s"} | {
+    f"19{n}0s" for n in range(10)}   # and 2020_<this year>
+CUSTOM_OPTIONS = {513, 514, 516}     # property ids for options the seller names
+TAXONOMY = [("Art & Collectibles", 66, [("Prints", 119, [("Digital Prints", 2078, []), ("Giclee", 120, [])]),
+                                        ("Photography", 117, [])]),
+            ("Home & Living", 891, [("Home Decor", 1000, [("Wall Decor", 1029, [])])])]
 STATES = ("active", "inactive", "sold_out", "draft", "expired")
 
 
@@ -92,6 +98,21 @@ def _str_list(v):
     return [t.strip() for t in str(v or "").split(",") if t.strip()]
 
 
+def _drawn_photo(listing_id, rank):
+    """A simple picture for the pretend shop: hills under a sun, in this listing's colours."""
+    hue = listing_id * 47 % 360
+    wall = rank > 1  # the second photo is the print on a wall
+    art = (f"<rect width='300' height='400' fill='hsl({hue},55%,82%)'/><circle cx='205' cy='130' r='48' fill='hsl({(hue + 40) % 360},85%,62%)'/>"
+           f"<path d='M0 270 Q80 190 160 260 T300 230 V400 H0Z' fill='hsl({hue},40%,48%)'/>"
+           f"<path d='M0 330 Q110 260 300 330 V400 H0Z' fill='hsl({hue},45%,30%)'/>")
+    if wall:
+        art = (f"<rect width='300' height='400' fill='#e9e2d8'/><rect y='330' width='300' height='70' fill='#b99a78'/>"
+               f"<rect x='78' y='58' width='144' height='194' fill='#222'/><svg x='84' y='64' width='132' height='182' "
+               f"viewBox='0 0 300 400' preserveAspectRatio='none'>{art}</svg>")
+    return "data:image/svg+xml," + urllib.parse.quote(
+        f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 400' width='600' height='800'>{art}</svg>")
+
+
 def _check_title_tags(title=None, tags=None):
     if title is not None:
         if not title.strip():
@@ -107,6 +128,17 @@ def _check_title_tags(title=None, tags=None):
 
 
 class FakeEtsy:
+    # Shop setup. On the class, so pretend shops saved before these existed have them too.
+    shipping_profiles = [{"shipping_profile_id": SHIPPING_PROFILE, "title": "Royal Mail Tracked", "is_deleted": False},
+                         {"shipping_profile_id": 7002, "title": "Large prints by courier", "is_deleted": False},
+                         {"shipping_profile_id": 7003, "title": "Old profile", "is_deleted": True}]
+    processing_profiles = [{"readiness_state_id": READINESS_STANDARD, "readiness_state": "made_to_order",
+                            "min_processing_days": 3, "max_processing_days": 5,
+                            "processing_days_display_label": "3 - 5 days"}]
+    partners = [{"production_partner_id": PRINT_PARTNER, "partner_name": "PrintShrimp", "location": "United Kingdom"}]
+    return_policies = [{"return_policy_id": RETURN_POLICY, "accepts_returns": True, "accepts_exchanges": True,
+                        "return_deadline": 30}]
+
     def __init__(self, user_id=84726153, shop_id=31415926, shop_name="TheLeopardsPrints"):
         self.user_id, self.shop_id, self.shop_name = user_id, shop_id, shop_name
         self.listings = {}       # listing_id -> listing, in Etsy's GET format
@@ -380,6 +412,12 @@ class FakeEtsy:
             ("PATCH", r"/shops/(\d+)/listings/(\d+)", self._update_listing),
             ("POST", r"/shops/(\d+)/listings/(\d+)/images", self._upload_image),
             ("GET", r"/shops/(\d+)/sections", self._get_sections),
+            ("GET", r"/shops/(\d+)/shipping-profiles", self._shop_list("shipping_profiles")),
+            ("GET", r"/shops/(\d+)/readiness-state-definitions", self._shop_list("processing_profiles")),
+            ("GET", r"/shops/(\d+)/production-partners", self._shop_list("partners")),
+            ("GET", r"/shops/(\d+)/policies/return", self._shop_list("return_policies")),
+            ("GET", r"/seller-taxonomy/nodes", self._get_categories),
+            ("GET", r"/listings/(\d+)/images", self._get_images),
             ("GET", r"/listings/(\d+)", self._get_listing),
             ("DELETE", r"/listings/(\d+)", self._delete_listing),
             ("GET", r"/listings/(\d+)/inventory", self._get_inventory),
@@ -411,7 +449,7 @@ class FakeEtsy:
             raise Reject(400, "limit must be between 1 and 100")
         matches = [l for _, l in sorted(self.listings.items()) if l["state"] == state]
         return 200, {"count": len(matches),
-                     "results": copy.deepcopy(matches[offset:offset + limit])}
+                     "results": [self._out(l) for l in matches[offset:offset + limit]]}
 
     def _get_sections(self, shop_id, **kw):
         self._my_shop(shop_id)
@@ -421,8 +459,41 @@ class FakeEtsy:
                for i, (k, v) in enumerate(self.sections.items(), 1)]
         return 200, {"count": len(res), "results": res}
 
+    def _shop_list(self, what):
+        def answer(shop_id, **kw):
+            self._my_shop(shop_id)
+            return 200, {"count": len(getattr(self, what)), "results": copy.deepcopy(getattr(self, what))}
+        return answer
+
+    def _get_categories(self, **kw):
+        def nodes(tree, level=0, above=None):
+            return [{"id": i, "level": level, "name": name, "parent_id": above,
+                     "children": nodes(kids, level + 1, i)} for name, i, kids in tree]
+        return 200, {"count": len(TAXONOMY), "results": nodes(TAXONOMY)}
+
+    def _get_images(self, listing_id, **kw):
+        self._listing(listing_id)
+        out = []
+        for i in self.images[listing_id]:
+            # The real ones are on https://i.etsystatic.com. These are drawn here, or are
+            # the uploads the desktop interface keeps (see _demo_photo in etsy_web.py).
+            url = "/photos/" + urllib.parse.quote(i["filename"])
+            if re.fullmatch(r"photo\d+\.jpg", i["filename"]) and i["size"] == 1000:
+                url = _drawn_photo(listing_id, i["rank"])
+            out.append({"listing_id": listing_id, "listing_image_id": i["listing_image_id"], "rank": i["rank"],
+                        "alt_text": None, **{k: url for k in ("url_75x75", "url_170x135", "url_570xN", "url_fullxfull")}})
+        return 200, {"count": len(out), "results": out}
+
+    @staticmethod
+    def _out(listing):
+        """Etsy takes production_partner_ids, but answers with production_partners."""
+        out = copy.deepcopy(listing)
+        out["production_partners"] = [p for p in copy.deepcopy(FakeEtsy.partners)
+                                      if p["production_partner_id"] in out.pop("production_partner_ids", [])]
+        return out
+
     def _get_listing(self, listing_id, **kw):
-        return 200, copy.deepcopy(self._listing(listing_id))
+        return 200, self._out(self._listing(listing_id))
 
     def _get_inventory(self, listing_id, **kw):
         self._listing(listing_id)
@@ -474,6 +545,10 @@ class FakeEtsy:
                 if v not in WHO_MADE:
                     raise Reject(400, f"Invalid who_made '{v}'")
                 listing[k] = v
+            elif k == "when_made":
+                if v not in WHEN_MADE and not re.fullmatch(r"2020_20\d\d", str(v)):
+                    raise Reject(400, f"Invalid when_made '{v}'")
+                listing[k] = v
             elif k == "type":
                 if v not in ("physical", "download", "both"):
                     raise Reject(400, f"Invalid type '{v}'")
@@ -496,7 +571,7 @@ class FakeEtsy:
                 raise Reject(400, "A listing needs at least one image before it can be active")
         self._apply_fields(listing, data, UPDATE_FIELDS)
         self.listings[listing_id] = listing
-        return 200, copy.deepcopy(listing)
+        return 200, self._out(listing)
 
     def _create_listing(self, shop_id, data, json=None, **kw):
         self._my_shop(shop_id)
@@ -539,7 +614,7 @@ class FakeEtsy:
             "readiness_state_on_property": [],
         }
         self.images[lid] = []
-        return 201, copy.deepcopy(listing)
+        return 201, self._out(listing)
 
     def _put_inventory(self, listing_id, json=None, data=None, **kw):
         listing = self._listing(listing_id)
@@ -572,6 +647,10 @@ class FakeEtsy:
             for pv in p.get("property_values", []):
                 if "property_id" not in pv or not pv.get("values"):
                     raise Reject(400, "property_values need a property_id and values")
+                if any(c in v for v in pv["values"] for c in "()"):
+                    raise Reject(400, "property values can't contain parentheses")
+                if pv["property_id"] in CUSTOM_OPTIONS and not pv.get("property_name"):
+                    raise Reject(400, "a custom property needs a property_name")
                 pvs.append({"property_id": pv["property_id"],
                             "property_name": pv.get("property_name"),
                             "scale_id": pv.get("scale_id"), "scale_name": None,

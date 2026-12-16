@@ -125,9 +125,9 @@ BatchwiseLab does the same jobs as the spreadsheets, on a screen that looks like
 
 ### Finding your way around
 The grey bar at the bottom holds the five everyday programs:
-- **My Shop:** find, sort and select listings, then change prices, stock, tags, text or sections for all of them at once. Open a listing to edit just that one.
+- **My Shop:** find, sort and select listings, then change prices, stock, tags, text or sections for all of them at once. Open a listing to edit just that one, or to see its **Preview**: roughly what buyers will see, including edits you haven't sent.
 - **Review Changes:** see every change before it goes to Etsy, then send it. A red number shows how many listings have unsent changes.
-- **Add Listings:** make new draft listings, using one of your existing listings as the template.
+- **Add Listings:** make new draft listings. **Start from scratch** to write one yourself: photos, words, sizes and prices on one page, with your delivery and shop details already filled in. Or **copy one of your listings** to make several similar prints at once.
 - **History:** what was sent, what went wrong, and your backups.
 - **Control Panel:** your Etsy connection, the look, and sounds.
 

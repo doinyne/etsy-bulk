@@ -43,6 +43,7 @@ WEB_DIR = os.path.join(ROOT, "web")
 LISTING_FIELDS = set(eb.EDITABLE)
 VARIATION_FIELDS = {"price", "quantity", "sku", "is_enabled"}
 MAX_UPLOAD = 25 * 1024 * 1024
+PHOTO_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp"}
 
 # Logging in, when BatchwiseLab runs on a server (see --password-file)
 SESSION_COOKIE = "leopardos_session"  # the old name: changing it would log everyone off
@@ -140,6 +141,7 @@ class App:
         self.job = None
         self.server = None
         self.library = library.Library(hosted=bool(public_host))
+        self.setup, self.setup_lock = None, threading.Lock()  # see shop_setup
         # on a server: the password (salted hash), the web address it's reached by,
         # who is logged in (session id -> expiry) and recent wrong passwords per address
         self.password, self.public_host = password, (public_host or "").lower() or None
@@ -465,12 +467,13 @@ class App:
         with open(eb.CONFIG_FILE, "w", encoding="utf-8") as f:
             json.dump({"keystring": key, "shared_secret": secret,
                        "redirect_uri": "http://localhost:3003/oauth/redirect"}, f, indent=2)
+        self.setup = None
         return {"ok": True}
 
     def upload(self, body):
         name = os.path.basename(body.get("name") or "")
         stem, ext = os.path.splitext(re.sub(r"[^\w.\- ]", "", name).strip() or "photo.jpg")
-        if ext.lower() not in (".jpg", ".jpeg", ".png", ".gif", ".webp"):
+        if ext.lower() not in PHOTO_TYPES:
             raise Problem("Photos need to be .jpg, .png, .gif or .webp files.")
         try:
             data = base64.b64decode(body.get("data") or "", validate=True)
@@ -503,6 +506,7 @@ class App:
     def sign_in(self, body):
         if not os.path.exists(eb.CONFIG_FILE):
             raise Problem("Add your Etsy app keys first.")
+        self.setup = None  # it might be a different shop
         return self.start("Sign in to Etsy", lambda: eb.cmd_auth(argparse.Namespace()))
 
     @staticmethod
@@ -535,6 +539,59 @@ class App:
             eb.write_csv(eb.NEW_LISTINGS_CSV, eb.NEW_COLS, self._new_rows(body["items"]))
         return self.start("Create draft listings",
                           lambda: eb.cmd_create(argparse.Namespace(go=True, previewed=True)))
+
+    # -- a new listing from scratch ---------------------------------------------
+    def ask_etsy(self, fn):
+        """Ask Etsy for something small while the page waits (not a background job)."""
+        try:
+            return fn(eb.Etsy(eb.load_config()))
+        except eb.EtsyError as e:
+            raise Problem(f"{e}.")
+
+    def shop_setup(self, fresh=False):
+        """What a new listing can choose from. Kept for an hour, in memory only."""
+        with self.setup_lock:
+            if fresh or not self.setup or time.time() - self.setup[0] > 3600:
+                self.setup = time.time(), self.ask_etsy(lambda etsy: etsy.setup())
+            return {**self.setup[1], "when_made": eb.when_made_choices()}
+
+    def _scratch(self, body):
+        item = body.get("item")
+        if not isinstance(item, dict):
+            raise Problem("Nothing to make.")
+        item["images"] = [p for p in item.get("images") or []
+                          if re.fullmatch(r"images/[^/\\]+", str(p))]  # only photos added here
+        sections = {v.strip().lower(): int(k) for k, v in self.snapshot().get("sections", {}).items()}
+        return eb.scratch_listing(item, self.shop_setup(), sections)
+
+    def check_scratch(self, body):
+        return {"problems": self._scratch(body)[-1]}
+
+    def create_scratch(self, body):
+        self.busy()
+        title, images, fields, inventory, problems = self._scratch(body)
+        if problems:
+            raise Problem("This listing has problems. Fix them first.")
+        return self.start("Create draft listings",
+                          lambda: eb.create_drafts([(title, images, lambda etsy: (fields, inventory))]))
+
+    # -- photos for a preview --------------------------------------------------
+    def photos(self, listing_id):
+        if listing_id not in self.snapshot().get("listings", {}):
+            raise Problem("That listing isn't in your downloaded shop.")
+        out = []
+        for i in self.ask_etsy(lambda etsy: etsy.images(listing_id)):
+            photo = {"small": i.get("url_170x135") or "", "big": i.get("url_570xN") or "", "alt": i.get("alt_text") or ""}
+            if all(self._photo_ok(photo[k]) for k in ("small", "big")):
+                out.append(photo)
+        return {"photos": out}
+
+    def _photo_ok(self, url):
+        """Only ever show pictures from Etsy's own picture server."""
+        if self.demo and url.startswith(("data:image/svg+xml,", "/photos/")):
+            return True
+        u = urlparse(url)
+        return u.scheme == "https" and (u.hostname or "").endswith(".etsystatic.com")
 
     def delete(self, body):
         ids = [str(i) for i in body.get("ids") or [] if str(i).isdigit()]
@@ -637,6 +694,7 @@ def make_handler(app, port_holder):
         "/api/edits": app.edit, "/api/discard": app.discard, "/api/keys": app.save_keys,
         "/api/upload": app.upload, "/api/refresh": app.refresh, "/api/send": app.send,
         "/api/signin": app.sign_in, "/api/check-new": app.check_new, "/api/create": app.create,
+        "/api/check-scratch": app.check_scratch, "/api/create-scratch": app.create_scratch,
         "/api/delete": app.delete, "/api/open-folder": app.open_folder, "/api/quit": app.quit,
         "/api/library/text": app.library.write_text, "/api/library/rename": app.library.rename,
         "/api/library/delete": app.library.delete,
@@ -750,11 +808,18 @@ def make_handler(app, port_holder):
                     return self._send(403, {"error": "forbidden"})
                 if path.startswith("/api/log/"):
                     return self._run(app.log, path[len("/api/log/"):])
+                query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                if path == "/api/photos":
+                    return self._run(app.photos, query.get("id"))
+                if path == "/api/shop-setup":
+                    return self._run(app.shop_setup, "fresh" in query)
                 if path in routes_get:
                     return self._run(routes_get[path], None)
                 return self._send(404, {"error": "not found"})
             if path.startswith("/library/"):
                 return self._library_file(path)
+            if path.startswith("/photos/") and app.demo:
+                return self._demo_photo(path[len("/photos/"):])
             self._static(path)
 
         def do_POST(self):
@@ -834,6 +899,15 @@ def make_handler(app, port_holder):
                     shutil.copyfileobj(f, self.wfile, 256 * 1024)
                 except OSError:
                     pass  # they closed the page part way
+
+        def _demo_photo(self, name):
+            """The pretend shop's photos are the ones that were uploaded here."""
+            ctype = PHOTO_TYPES.get(os.path.splitext(name)[1].lower())
+            full = os.path.join(eb.HERE, "images", name)
+            if not ctype or os.path.basename(name) != name or not os.path.isfile(full):
+                return self._send(404, {"error": "not found"})
+            with open(full, "rb") as f:
+                self._send(200, f.read(), ctype)
 
         def _static(self, path):
             if path == "/":

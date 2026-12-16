@@ -227,6 +227,9 @@ def pause(seconds):
     time.sleep(seconds)
 
 
+REFRESHING = threading.Lock()
+
+
 class Etsy:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -239,6 +242,17 @@ class Etsy:
         self.shop_name = None
 
     def _refresh(self):
+        with REFRESHING:  # the desktop can talk to Etsy from two places at once
+            self._refresh_now()
+
+    def _refresh_now(self):
+        # A refresh token only works once: if someone else just refreshed, use theirs.
+        with open(TOKEN_FILE, encoding="utf-8") as f:
+            saved = json.load(f)
+        if (saved.get("access_token") != self.tok.get("access_token")
+                and time.time() < saved.get("expires_at", 0)):
+            self.tok = saved
+            return
         r = requests.post(TOKEN_URL, data={
             "grant_type": "refresh_token", "client_id": self.cfg["keystring"],
             "refresh_token": self.tok["refresh_token"]})
@@ -325,10 +339,64 @@ class Etsy:
     def inventory(self, listing_id):
         return self.call("GET", f"/listings/{listing_id}/inventory")
 
+    def images(self, listing_id):
+        res = self.call("GET", f"/listings/{listing_id}/images").get("results", [])
+        return sorted(res, key=lambda i: i.get("rank") or 0)
+
+    def setup(self):
+        """What a new listing can choose from: the shop's delivery profiles, processing
+        times, print partners and returns policies, and Etsy's categories."""
+        def get(path):
+            return self.call("GET", path).get("results", [])
+
+        shop = f"/shops/{self.shop_id}"
+        return {
+            "delivery": [{"id": p["shipping_profile_id"], "name": p.get("title") or "Delivery profile"}
+                         for p in get(shop + "/shipping-profiles") if not p.get("is_deleted")],
+            "processing": [{"id": p["readiness_state_id"], "name": processing_name(p)}
+                           for p in get(shop + "/readiness-state-definitions")],
+            "partners": [{"id": p["production_partner_id"], "name": p.get("partner_name") or "Print partner"}
+                         for p in get(shop + "/production-partners")],
+            "returns": [{"id": p["return_policy_id"], "name": returns_name(p)}
+                        for p in get(shop + "/policies/return")],
+            "categories": flat_categories(get("/seller-taxonomy/nodes")),
+        }
+
 
 # ----------------------------------------------------------------------------
 # Helpers
 # ----------------------------------------------------------------------------
+def processing_name(p):
+    low, high = p.get("min_processing_days"), p.get("max_processing_days")
+    days = p.get("processing_days_display_label") or (f"{low} - {high} days" if high else "")
+    kind = {"ready_to_ship": "Ready to send", "made_to_order": "Made to order"}.get(p.get("readiness_state"), "")
+    return ": ".join(x for x in (kind, days) if x) or "Processing time"
+
+
+def returns_name(p):
+    kinds = [k for k, on in (("returns", p.get("accepts_returns")), ("exchanges", p.get("accepts_exchanges"))) if on]
+    if not kinds:
+        return "No returns or exchanges"
+    days = f" within {p['return_deadline']} days" if p.get("return_deadline") else ""
+    return (" and ".join(kinds) + days).capitalize()
+
+
+def flat_categories(nodes, above=""):
+    """Etsy's tree of categories as a list: {"id", "name"}, e.g. "Art > Prints > Giclee"."""
+    out = []
+    for n in nodes:
+        name = above + n["name"]
+        out.append({"id": n["id"], "name": name})
+        out += flat_categories(n.get("children") or [], name + " > ")
+    return out
+
+
+def partner_ids(listing):
+    """Etsy takes production_partner_ids, but gives back production_partners."""
+    return listing.get("production_partner_ids") or [
+        p["production_partner_id"] for p in listing.get("production_partners") or []]
+
+
 def money(p):
     """Etsy returns prices as {amount, divisor, currency_code}."""
     if isinstance(p, dict):
@@ -992,59 +1060,83 @@ def cmd_create(args):
                   "When it looks right, run:  python etsy_bulk.py create --go")
         return len(todo)
 
+    templates = {}
+    drafts = []
+    for r, tid, tags, sec, imgs in todo:
+        def prepare(etsy, r=r, tid=tid, tags=tags, sec=sec):
+            return copy_template(etsy, templates, r, tid, tags, name_to_section.get(sec.lower()) if sec else None)
+        drafts.append((r["title"].strip(), imgs, prepare))
+    return create_drafts(drafts)
+
+
+def copy_template(etsy, templates, r, tid, tags, section_id):
+    """(createDraftListing fields, PUT inventory body or None) for a copy of a listing."""
+    if tid not in templates:
+        templates[tid] = (etsy.call("GET", f"/listings/{tid}"), etsy.inventory(tid))
+    tl, tinv = templates[tid]
+    try:
+        put_body = inventory_to_put_body(tinv)
+        first_off = put_body["products"][0]["offerings"][0]
+        ltype = tl.get("listing_type") or tl.get("type") or "physical"
+        data = {
+            "title": r["title"].strip(),
+            "description": r["description"].replace("\r\n", "\n").strip(),
+            "price": first_off["price"],
+            "quantity": first_off["quantity"],
+            "who_made": tl["who_made"], "when_made": tl["when_made"],
+            "taxonomy_id": tl["taxonomy_id"], "type": ltype,
+            "tags": ",".join(tags or (tl.get("tags") or [])),
+        }
+    except KeyError as e:
+        raise EtsyError(f"template listing {tid} is missing the '{e.args[0]}' "
+                        f"detail, so it can't be copied. Try another template")
+    except IndexError:
+        raise EtsyError(f"template listing {tid} has no prices or sizes to copy. "
+                        f"Try another template")
+    if tl.get("materials"):
+        data["materials"] = ",".join(tl["materials"])
+    if tl.get("shipping_profile_id"):
+        data["shipping_profile_id"] = tl["shipping_profile_id"]
+    rs = tl.get("readiness_state_id") or first_off.get("readiness_state_id")
+    if rs:
+        data["readiness_state_id"] = rs
+    elif ltype != "download":
+        raise EtsyError(f"template listing {tid} has no processing time "
+                        f"(processing profile) set. Etsy needs one for physical "
+                        f"listings: set it on the template in Etsy, or pick another template")
+    if partner_ids(tl):
+        data["production_partner_ids"] = ",".join(map(str, partner_ids(tl)))
+    for k in ("return_policy_id", "is_supply",
+              "should_auto_renew", "is_personalizable", "personalization_is_required",
+              "personalization_char_count_max", "personalization_instructions",
+              "item_weight", "item_weight_unit", "item_length", "item_width",
+              "item_height", "item_dimensions_unit"):
+        v = tl.get(k)
+        if v not in (None, "", []):
+            data[k] = "true" if v is True else "false" if v is False else v
+    sid = section_id or tl.get("shop_section_id")
+    if sid:
+        data["shop_section_id"] = sid
+    for p in put_body["products"]:
+        p["sku"] = ""  # don't duplicate the template's SKUs
+    has_sizes = len(put_body["products"]) > 1 or put_body["products"][0]["property_values"]
+    return data, put_body if has_sizes else None
+
+
+def create_drafts(drafts):
+    """Make draft listings on Etsy. drafts: (title, image paths, prepare), where
+    prepare(etsy) gives the createDraftListing fields and the inventory (or None)."""
     etsy = Etsy(load_config())
     log_path, logf, log = open_log("create")
-    templates = {}
-    made, created = 0, []
-    for i, (r, tid, tags, sec, imgs) in enumerate(todo, 1):
-        progress(i - 1, len(todo))
+    created = []
+    for i, (title, imgs, prepare) in enumerate(drafts):
+        progress(i, len(drafts))
         nid = None
         try:
-            if tid not in templates:
-                tl = etsy.call("GET", f"/listings/{tid}")
-                templates[tid] = (tl, etsy.inventory(tid))
-            tl, tinv = templates[tid]
-            put_body = inventory_to_put_body(tinv)
-            first_off = put_body["products"][0]["offerings"][0]
-            ltype = tl.get("listing_type") or tl.get("type") or "physical"
-            data = {
-                "title": r["title"].strip(),
-                "description": r["description"].replace("\r\n", "\n").strip(),
-                "price": first_off["price"],
-                "quantity": first_off["quantity"],
-                "who_made": tl["who_made"], "when_made": tl["when_made"],
-                "taxonomy_id": tl["taxonomy_id"], "type": ltype,
-                "tags": ",".join(tags or (tl.get("tags") or [])),
-            }
-            if tl.get("materials"):
-                data["materials"] = ",".join(tl["materials"])
-            if tl.get("shipping_profile_id"):
-                data["shipping_profile_id"] = tl["shipping_profile_id"]
-            rs = tl.get("readiness_state_id") or first_off.get("readiness_state_id")
-            if rs:
-                data["readiness_state_id"] = rs
-            elif ltype != "download":
-                raise EtsyError(f"template listing {tid} has no processing time "
-                                f"(processing profile) set. Etsy needs one for physical "
-                                f"listings: set it on the template in Etsy, or pick another template")
-            for k in ("return_policy_id", "production_partner_ids", "is_supply",
-                      "should_auto_renew", "is_personalizable", "personalization_is_required",
-                      "personalization_char_count_max", "personalization_instructions",
-                      "item_weight", "item_weight_unit", "item_length", "item_width",
-                      "item_height", "item_dimensions_unit"):
-                v = tl.get(k)
-                if v not in (None, "", []):
-                    data[k] = ",".join(map(str, v)) if isinstance(v, list) else (
-                        "true" if v is True else "false" if v is False else v)
-            sid = name_to_section.get(sec.lower()) if sec else tl.get("shop_section_id")
-            if sid:
-                data["shop_section_id"] = sid
-
+            data, put_body = prepare(etsy)
             new = etsy.call("POST", f"/shops/{etsy.shop_id}/listings", data=data)
             nid = new["listing_id"]
-            if len(put_body["products"]) > 1 or put_body["products"][0]["property_values"]:
-                for p in put_body["products"]:
-                    p["sku"] = ""  # don't duplicate the template's SKUs
+            if put_body:
                 etsy.call("PUT", f"/listings/{nid}/inventory", json=put_body)
             for rank, p in enumerate(imgs, 1):
                 full = p if os.path.isabs(p) else os.path.join(HERE, p)
@@ -1056,31 +1148,147 @@ def cmd_create(args):
                 add_to_downloaded_shop(etsy.call("GET", f"/listings/{nid}"), etsy.inventory(nid))
             except EtsyError:
                 pass  # it's on Etsy; the next download will pick it up
-            note = "digital: add the download files on Etsy" if ltype == "download" else ""
-            log.writerow([nid, "created draft: " + r["title"][:60], "ok", note])
-            print(f"  + draft {nid}: {r['title'][:60]}")
-            created.append({"listing_id": nid, "title": r["title"].strip()})
-            made += 1
-        except (EtsyError, KeyError, IndexError) as e:
-            if isinstance(e, KeyError):
-                e = EtsyError(f"template listing {tid} is missing the '{e.args[0]}' "
-                              f"detail, so it can't be copied. Try another template")
-            elif isinstance(e, IndexError):
-                e = EtsyError(f"template listing {tid} has no prices or sizes to copy. "
-                              f"Try another template")
+            note = "digital: add the download files on Etsy" if data["type"] == "download" else ""
+            log.writerow([nid, "created draft: " + title[:60], "ok", note])
+            print(f"  + draft {nid}: {title[:60]}")
+            created.append({"listing_id": nid, "title": title})
+        except EtsyError as e:
             if nid:
                 e = EtsyError(f"draft {nid} was created, but not finished: {e}. Fix or "
                               f"delete that draft on Etsy before running create again",
                               detail=getattr(e, "detail", ""))
-            log.writerow([nid or "", "create: " + r["title"][:60], "FAILED", log_detail(e)])
-            print(f"  ! {r['title'][:50]!r}: {e}")
+            log.writerow([nid or "", "create: " + title[:60], "FAILED", log_detail(e)])
+            print(f"  ! {title[:50]!r}: {e}")
     logf.close()
-    progress(len(todo), len(todo))
-    print(f"\nCreated {made} draft(s), {len(todo) - made} failed. Check them in "
+    progress(len(drafts), len(drafts))
+    failed = len(drafts) - len(created)
+    print(f"\nCreated {len(created)} draft(s), {failed} failed. Check them in "
           f"Shop Manager > Listings > Drafts, then publish. "
           f"Log: {os.path.relpath(log_path, HERE)}")
-    return {"created": created, "failed": len(todo) - made,
-            "log": os.path.relpath(log_path, HERE)}
+    return {"created": created, "failed": failed, "log": os.path.relpath(log_path, HERE)}
+
+
+# ----------------------------------------------------------------------------
+# a new listing from scratch (used by the desktop interface)
+# ----------------------------------------------------------------------------
+CUSTOM_OPTION = 513  # Etsy's property id for an option the seller names, such as Size
+WHO_MADE = {"i_did", "someone_else", "collective"}
+
+
+def when_made_choices():
+    """The eras a print shop needs. Etsy's newest one ends with the current year.
+    ASSUMPTION: its name changes each January (2020_2026 becomes 2020_2027)."""
+    return [{"id": "made_to_order", "name": "Made to order"},
+            {"id": f"2020_{datetime.now().year}", "name": "Already made, since 2020"},
+            {"id": "2010_2019", "name": "Already made, 2010 to 2019"}]
+
+
+def scratch_listing(item, setup, name_to_section):
+    """Check a listing written from scratch and turn it into what Etsy needs.
+    Returns (title, images, fields, inventory or None, [problems])."""
+    def text(k):
+        return str(item.get(k) or "").replace("\r\n", "\n").strip()
+
+    title, tags = text("title"), norm_list(",".join(map(str, item.get("tags") or [])))
+    bad = [] if title else ["Give it a title."]
+    bad += [p[0].upper() + p[1:] + "." for p in validate_listing(title, tags)]
+    if not text("description"):
+        bad.append("Write a description.")
+    download = text("type") == "download"
+
+    rows, names = [], set()
+    sizes = item.get("sizes") or []
+    for n, s in enumerate(sizes, 1):
+        name = "" if download else " ".join(str(s.get("name") or "").split())
+        label = name or (f"Size {n}" if len(sizes) > 1 else "The listing")
+        if not name and len(sizes) > 1:
+            bad.append(f"Size {n} needs a name, such as A4.")
+        if name.lower() in names and name:
+            bad.append(f"There are two sizes called {name}.")
+        if "(" in name or ")" in name:
+            bad.append(f"{name}: Etsy doesn't allow brackets in a size's name.")
+        names.add(name.lower())
+        price = quantity = None
+        try:
+            price = parse_price(s.get("price"))
+            if not price >= 0.20 or price == float("inf"):
+                raise ValueError
+        except ValueError:
+            bad.append(f"{label}: type a price of £0.20 or more.")
+        try:
+            quantity = parse_quantity(s.get("quantity"))
+            if not 1 <= quantity <= 999:
+                raise ValueError
+        except (ValueError, OverflowError):
+            bad.append(f"{label}: stock must be a whole number from 1 to 999.")
+        rows.append({"name": name, "price": price, "quantity": quantity, "sku": str(s.get("sku") or "").strip()})
+    if not rows:
+        bad.append("Add a price.")
+    if download and len(rows) > 1:
+        bad.append("A digital download has one price.")
+
+    def chosen(key, options, problem, needed=True):
+        ids = {str(o["id"]): o["id"] for o in options}
+        v = text(key)
+        if v in ids:
+            return ids[v]
+        if v or needed:
+            bad.append(problem)
+        return None
+
+    category = chosen("category", setup["categories"], "Choose a category.")
+    who = text("who_made")
+    if who not in WHO_MADE:
+        bad.append("Choose who makes it.")
+    when = chosen("when_made", when_made_choices(), "Choose when it's made.")
+    fields = {"title": title, "description": text("description"), "who_made": who, "when_made": when,
+              "taxonomy_id": category, "type": "download" if download else "physical",
+              "tags": ",".join(tags), "is_supply": "false",
+              "should_auto_renew": "true" if item.get("renew") else "false"}
+    processing = None
+    if not download:
+        fields["shipping_profile_id"] = chosen("delivery", setup["delivery"], "Choose a delivery profile.")
+        processing = fields["readiness_state_id"] = chosen(
+            "processing", setup["processing"], "Choose a processing time.")
+        returns = chosen("returns", setup["returns"], "Choose a returns policy.", needed=bool(setup["returns"]))
+        partner = chosen("partner", setup["partners"], "That print partner isn't in your shop any more.", needed=False)
+        if returns:
+            fields["return_policy_id"] = returns
+        if partner:
+            fields["production_partner_ids"] = str(partner)
+    section = text("section")
+    if section:
+        if section.lower() in name_to_section:
+            fields["shop_section_id"] = name_to_section[section.lower()]
+        else:
+            bad.append(f"The section '{section}' doesn't exist in your shop.")
+
+    images = [str(p) for p in item.get("images") or []]
+    if len(images) > 20:
+        bad.append("A listing can have at most 20 photos.")
+    if any(not os.path.exists(os.path.join(HERE, p)) for p in images):
+        bad.append("A photo has gone missing. Remove it and add it again.")
+    if bad:
+        return title, images, fields, None, bad
+
+    cheapest = min(rows, key=lambda r: r["price"])
+    fields.update(price=cheapest["price"], quantity=cheapest["quantity"])
+    named = bool(rows[0]["name"])
+    inventory = None
+    if named or rows[0]["sku"]:
+        def product(r):
+            offering = {"price": r["price"], "quantity": r["quantity"], "is_enabled": True}
+            if processing:
+                offering["readiness_state_id"] = processing
+            return {"sku": r["sku"], "offerings": [offering], "property_values": [{
+                "property_id": CUSTOM_OPTION, "property_name": "Size", "scale_id": None,
+                "value_ids": [], "values": [r["name"]]}] if named else []}
+
+        varies = [CUSTOM_OPTION] if named else []
+        inventory = {"products": [product(r) for r in rows], "price_on_property": varies,
+                     "quantity_on_property": varies, "sku_on_property": varies,
+                     "readiness_state_on_property": []}
+    return title, images, fields, inventory, []
 
 
 # ----------------------------------------------------------------------------
