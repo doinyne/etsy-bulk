@@ -346,9 +346,10 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 12px 0; }
 .wizard .page { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; padding: 4px; }
 .wizard h2 { font-size: 1.3em; margin: 0 0 4px; }
 .thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
-.thumb { width: 72px; text-align: center; font-size: 0.85em; }
+.thumb { width: 96px; text-align: center; font-size: 0.85em; }
 .thumb img { width: 64px; height: 64px; object-fit: cover; box-shadow: var(--sunken); padding: 2px; background: var(--field); }
-.thumb .row { justify-content: center; gap: 1px; }
+.thumb .row { justify-content: center; gap: 2px; flex-wrap: nowrap; margin-top: 3px; }
+.thumb .btn { padding-left: 6px; padding-right: 6px; min-width: 28px; }
 .dropzone { border: 2px dashed var(--shadow); padding: 16px; text-align: center; }
 .dropzone.over { background: var(--hover); border-color: var(--text); }
 .item-card { box-shadow: var(--groove); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -435,6 +436,16 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 12px 0; }
 .libtile .name { margin-top: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .libtile .meta { font-size: 0.9em; color: var(--muted); }
 .libtile.sel .meta { color: #ddd; }
+/* choosing pictures from the Library */
+.lib-pick { display: flex; flex-direction: column; gap: 10px; }
+.lib-pick .libgrid { height: min(380px, 48vh); flex: none; }
+.lib-pick .buttons { align-items: center; margin-top: 4px; }
+.lib-pick .buttons .grow { flex: 1; text-align: left; }
+.lib-pick .open:disabled { opacity: 0.6; }
+.lib-pick .order { position: absolute; right: 12px; top: 12px; z-index: 1; min-width: 24px; height: 24px; padding: 0 6px; pointer-events: none;
+  display: grid; place-items: center; background: var(--select); color: #fff; border: 2px solid #fff; border-radius: 12px; font-weight: bold; }
+.lib-pick .order:empty { display: none; }
+.dropzone .choose { justify-content: center; flex-wrap: wrap; margin: 8px 0; }
 .lib-detail .libpic { height: min(300px, 38vh); margin-bottom: 10px; }
 .lib-detail .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 10px 0 0; }
 .lib-detail .facts dt { color: var(--muted); }
@@ -540,7 +551,8 @@ html.pocket .listview.templates td { white-space: normal; overflow-wrap: anywher
 html.pocket .listview.templates td:first-child { width: 38px !important; }
 html.pocket .listview.templates td:nth-child(3) { display: none; }
 html.pocket .listview.templates td:nth-child(4) { width: 84px !important; }
-html.pocket .thumb { width: 84px; }
+html.pocket .thumb { width: 108px; }
+html.pocket .thumb .btn { min-width: 34px; }
 html.pocket .thumb img { width: 76px; height: 76px; }
 
 html.pocket .help { flex-direction: column; }
@@ -898,6 +910,8 @@ html.pocket .review-head > .btn { white-space: normal; line-height: 1.2; }
 /* Library on a phone: two across, with a tick box big enough to tap */
 html.pocket .libgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; }
 html.pocket .libtile .pick { padding: 8px; }
+html.pocket .lib-pick .buttons { flex-wrap: wrap; }
+html.pocket .lib-pick .buttons .grow { flex: 1 0 100%; text-align: center; }
 html.pocket .libpic .words { padding-left: 38px; }
 html.pocket .toolbar.filters > .field.show { flex: 1 1 100%; }
 html.t26 .libgrid { box-shadow: inset 0 0 0 1px var(--line); }

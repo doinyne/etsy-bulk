@@ -226,7 +226,8 @@
       "If a listing was changed on Etsy after your download, it's skipped so the newer change isn't overwritten. Download your shop again and redo it."]],
     add: ["Adding listings", [
       "Open Add Listings. Pick an existing listing as a template: the new listings copy its sizes, prices, shipping and print partner.",
-      "Drop in photos (one new listing per photo), add titles, descriptions and tags, then create them. They're made as drafts, which cost nothing until you publish them."]],
+      "Drop in photos (one new listing per photo), add titles, descriptions and tags, then create them. They're made as drafts, which cost nothing until you publish them.",
+      "To use pictures you keep in the Library, press From Library. If one is print sized, the listing gets a smaller copy (2000 pixels on its short side); the original stays as it is in the Library."]],
     library: ["Library", [
       "Library is in the Start menu. It keeps the files you print from: pictures, design files (PDF, PSD, AI and more), text and fonts. Each file can be up to 200 MB and is kept exactly as you added it.",
       "Press Add files, or drag files onto the window. Press New text to write something, such as a quote for a print.",
