@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Runs on the server (as root), called by deploy.sh. Safe to run again: it updates.
-#   setup.sh HOSTNAME     e.g. 34-75-1-2.sslip.io
+#   setup.sh HOSTNAME [OLD_HOSTNAME]     e.g. batchwiselab.com 34-75-1-2.sslip.io
+# With a domain, www. and the old address send people on to HOSTNAME.
 set -euo pipefail
-HOST=${1:?usage: setup.sh HOSTNAME}
+HOST=${1:?usage: setup.sh HOSTNAME [OLD_HOSTNAME]}
+OLD_HOST=${2:-$HOST}
 export DEBIAN_FRONTEND=noninteractive
 
 echo "Installing Python and Caddy (the https front door)..."
@@ -56,6 +58,14 @@ $HOST {
 	reverse_proxy 127.0.0.1:8095
 }
 EOF
+if [ "$OLD_HOST" != "$HOST" ]; then
+  cat >> /etc/caddy/Caddyfile <<EOF
+
+www.$HOST, $OLD_HOST {
+	redir https://$HOST{uri}
+}
+EOF
+fi
 
 systemctl daemon-reload
 systemctl enable --now leopardos >/dev/null
