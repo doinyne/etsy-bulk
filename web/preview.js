@@ -1,26 +1,30 @@
-/* Roughly what a buyer sees: used by a listing's Preview tab and by Add Listings. */
+/* A listing's photos (its Preview tab), and roughly what a buyer sees (the last check in Add Listings). */
 (function () {
   "use strict";
   const { el, iconEl, money } = LOS;
 
-  /** { title, description, type, shop, sizes: [{ name, price, quantity }], photos: array or promise of { small, big, alt } } */
-  LOS.listingPreview = function (l) {
+  /** One big photo, with the rest below to choose from. photos: array or promise of { small, big, alt } */
+  LOS.listingPhotos = function (photos, type) {
     const main = el("div", { class: "pv-main" });
     const strip = el("div", { class: "pv-strip" });
-    const say = (text) => main.replaceChildren(el("div", { class: "pv-none" }, iconEl(l.type === "download" ? "floppy" : "frame"), el("div", { text })));
-    const choose = (photos, i) => {
-      main.replaceChildren(el("img", { src: photos[i].big, alt: photos[i].alt || `Photo ${i + 1}`, referrerpolicy: "no-referrer",
+    const say = (text) => main.replaceChildren(el("div", { class: "pv-none" }, iconEl(type === "download" ? "floppy" : "frame"), el("div", { text })));
+    const choose = (all, i) => {
+      main.replaceChildren(el("img", { src: all[i].big, alt: all[i].alt || `Photo ${i + 1}`, referrerpolicy: "no-referrer",
         onerror: () => say("This photo couldn't be shown.") }));
       [...strip.children].forEach((b, n) => b.classList.toggle("on", n === i));
     };
     say("Getting the photos...");
-    Promise.resolve(l.photos).then((photos) => {
-      if (!photos.length) return say("No photos yet. Etsy needs at least one before a listing can go live.");
-      if (photos.length > 1) strip.replaceChildren(...photos.map((p, i) => el("button", { "aria-label": `Show photo ${i + 1}`, onclick: () => choose(photos, i) },
+    Promise.resolve(photos).then((all) => {
+      if (!all.length) return say("No photos yet. Etsy needs at least one before a listing can go live.");
+      if (all.length > 1) strip.replaceChildren(...all.map((p, i) => el("button", { "aria-label": `Show photo ${i + 1}`, onclick: () => choose(all, i) },
         el("img", { src: p.small, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }))));
-      choose(photos, 0);
+      choose(all, 0);
     }).catch((e) => say("The photos couldn't be fetched. " + e.message));
+    return el("div", { class: "pv-photos" }, main, strip);
+  };
 
+  /** { title, description, type, shop, sizes: [{ name, price, quantity }], photos } */
+  LOS.listingPreview = function (l) {
     // "Size: A4 | Frame: Black" is shown as "A4, Black", under "Size, Frame"
     const parts = (name) => String(name || "").split(" | ").map((p) => p.split(": "));
     const price = el("div", { class: "pv-price" });
@@ -39,7 +43,7 @@
     const named = l.sizes.some((s) => s.name);
     show(named ? null : l.sizes[0]);
     return el("div", { class: "preview" },
-      el("div", { class: "pv-photos" }, main, strip),
+      LOS.listingPhotos(l.photos, l.type),
       el("div", { class: "pv-info" }, price, stock,
         el("div", { class: "pv-title", text: l.title || "(no title yet)" }),
         l.shop ? el("div", { class: "hint", text: l.shop }) : null,

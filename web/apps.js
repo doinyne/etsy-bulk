@@ -215,7 +215,7 @@
     shop: ["My Shop", [
       "Every listing is a row. Click a row to select it; Ctrl+click (Cmd+click on a Mac) or Shift+click to select several; use the tick boxes too.",
       "Double-click a listing (or press Enter) to open it and change its title, description, tags, section, prices and stock.",
-      "In an open listing, the Preview tab shows roughly what buyers will see, including edits you haven't sent yet.",
+      "In an open listing, the Preview tab shows its photos.",
       "Press F2 to rename a listing's title right in the list.",
       "A red ✎ means the listing has changes you haven't sent yet. A yellow ⚠ means something needs fixing before Etsy will accept it."]],
     bulk: ["Changing many listings at once", [

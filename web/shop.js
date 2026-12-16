@@ -430,14 +430,12 @@
       el("label", { text: "On Etsy:" }), l.url ? el("a", { href: l.url, target: "_blank", rel: "noopener", text: "Open the listing on Etsy" }) : el("span", { text: "-" }),
       l.problems.length ? el("div", { class: "full note bad" }, el("b", { text: "Problems: " }), l.problems.join("; ")) : null);
 
-    // Preview tab: made afresh each time it's opened, from what's typed in the other tabs
+    // Preview tab: just the photos, fetched from Etsy the first time it's opened
     let photos = null;
     const preview = () => {
       photos = photos || LOS.api("/api/photos?id=" + l.listing_id).then((r) => r.photos);
       photos.catch(() => (photos = null)); // try again next time
-      return el("div", {}, el("p", { class: "hint", style: { marginTop: "0" }, text: "Roughly what buyers see, with any edits you haven't sent yet. Etsy's own page looks a little different." }),
-        LOS.listingPreview({ title: title.value.trim(), description: desc.value.trim(), type: l.type, photos, shop: LOS.state && LOS.state.shop_name,
-          sizes: sizeRows.filter((r) => r.on.checked).map((r) => ({ name: r.v.variation, price: r.price.value.replace(/[£,]/g, ""), quantity: r.qty.value })) }));
+      return LOS.listingPhotos(photos, l.type);
     };
 
     const panels = { General: general, "Sizes & prices": sizes, Preview: preview, Details: details };
