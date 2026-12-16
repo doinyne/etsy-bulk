@@ -190,7 +190,7 @@ You need the `gcloud` command, signed in, and a Google Cloud project with billin
 GCP_ACCOUNT=you@example.com tools/gcp/deploy.sh PROJECT_ID
 ```
 
-- **First time:** it asks you to choose a password, creates the server, and prints the address to open on your phone. The address is a free `sslip.io` one, so there's no domain to buy.
+- **First time:** it asks you to choose a password, creates the server, and prints the address to open on your phone. The address is `batchwiselab.com`, which must already point at the server (an A record, "DNS only" in Cloudflare). To use a free `sslip.io` address instead, put `DOMAIN=` in front of the command.
 - **To update:** run the same command again. It sends your last commit, so commit your changes first. Merging on GitHub doesn't update the server.
 - **`GCP_ACCOUNT`** picks which Google account to use. Without it, `gcloud` uses its current default, which might be a work account.
 - **Logging on:** you stay logged on for 30 days, including through updates and restarts. Start has **Log Off** in place of Shut Down. Five wrong passwords lock that visitor out for 15 minutes.

@@ -20,6 +20,7 @@ ZONE=${ZONE:-us-east1-b}
 VM=leopardos
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
+DOMAIN=${DOMAIN-batchwiselab.com}   # DOMAIN= (empty) uses the free sslip.io address instead
 PASSWORD_FILE=${PASSWORD_FILE:-$HOME/.config/leopardos/password.json}
 G=(gcloud --project="$PROJECT" --quiet ${GCP_ACCOUNT:+--account="$GCP_ACCOUNT"})
 
@@ -39,7 +40,18 @@ if ! "${G[@]}" compute addresses describe "$VM-ip" --region="$REGION" >/dev/null
   "${G[@]}" compute addresses create "$VM-ip" --region="$REGION" --network-tier=PREMIUM
 fi
 IP=$("${G[@]}" compute addresses describe "$VM-ip" --region="$REGION" --format='value(address)')
-HOST="${IP//./-}.sslip.io"   # a free name that points at the IP, so https works without buying a domain
+OLD_HOST="${IP//./-}.sslip.io"   # a free name that points at the IP; works without a domain
+HOST=${DOMAIN:-$OLD_HOST}
+if [ "$HOST" != "$OLD_HOST" ]; then
+  # Moving before the domain points here would leave no working address, so check first.
+  FOUND=$(dig +short A "$HOST" @1.1.1.1 | tr '\n' ' ')
+  if [ "$FOUND" != "$IP " ]; then
+    echo "$HOST doesn't point at this server yet. It needs one A record: $IP"
+    echo "It points at: ${FOUND:-nothing}. In Cloudflare, use DNS only (the grey cloud)."
+    echo "Nothing was changed on the server. Fix the record, wait a few minutes and try again."
+    exit 1
+  fi
+fi
 
 say "Opening the web ports (80 for the certificate, 443 for https)"
 if ! "${G[@]}" compute firewall-rules describe "$VM-web" >/dev/null 2>&1; then
@@ -69,7 +81,7 @@ git -C "$REPO" archive --format=tar.gz -o "$TAR" HEAD
 rm -f "$TAR"
 
 say "Setting it up on the server"
-"${G[@]}" compute ssh "$VM" --zone="$ZONE" --command="sudo bash /tmp/leopardos-setup.sh '$HOST'"
+"${G[@]}" compute ssh "$VM" --zone="$ZONE" --command="sudo bash /tmp/leopardos-setup.sh '$HOST' '$OLD_HOST'"
 
 say "Done"
 echo "Open https://$HOST/ on your phone, log on, then Share > Add to Home Screen."
