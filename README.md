@@ -119,6 +119,33 @@ Deleted listings can't be restored on Etsy. Their full details stay in the `back
 
 ---
 
+## LeopardOS: the same tool with windows and buttons (preview)
+
+LeopardOS does the same jobs as the spreadsheets, on a screen that looks like a 1990s computer. It works in a web browser, on a computer or a phone. It isn't part of the packaged app yet, so it has to be run from Python or from a server (both explained below).
+
+### Finding your way around
+The grey bar at the bottom holds the five everyday programs:
+- **My Shop:** find, sort and select listings, then change prices, stock, tags, text or sections for all of them at once. Open a listing to edit just that one.
+- **Review Changes:** see every change before it goes to Etsy, then send it. A red number shows how many listings have unsent changes.
+- **Add Listings:** make new draft listings, using one of your existing listings as the template.
+- **History:** what was sent, what went wrong, and your backups.
+- **Control Panel:** your Etsy connection, the look, and sounds.
+
+**Start** has everything else: your open windows, Help, About, and Shut Down. Trends, Design Studio and Orders are listed there as coming soon.
+
+Nothing goes to Etsy until you send it from Review Changes.
+
+### On a phone
+- Each window fills the screen, and the grey bar becomes six big buttons.
+- Tap a listing to open it, or use the tick boxes to select several. **Select all** is just under the filters.
+- To close a window, tap **Start**, then the X next to its name.
+- In Safari, tap Share, then **Add to Home Screen**, to open LeopardOS full screen like an app.
+
+### Changing the look
+Go to Control Panel, then Display. **LeopardOS 97** is the classic grey look. **LeopardOS 26** is a modern one, with light and dark modes.
+
+---
+
 ## For whoever maintains the tool
 
 Without the packaged app, you can run it from Python 3. Install with `pip install -r requirements.txt`, then:
@@ -132,6 +159,41 @@ When run this way, the files live next to `etsy_bulk.py` rather than in Document
 
 - **Tests:** `pip install -r requirements-dev.txt`, then `python -m pytest -q`. They run against a pretend Etsy shop (`tests/fake_etsy.py`), so you don't need a real shop.
 - **Try it by hand:** `python tests/demo_shop.py export` (or any command) uses a 447-listing pretend shop in `demo/`.
-- **The desktop (preview):** `python etsy_web.py` opens LeopardOS, a 1990s-style desktop in your browser for browsing and editing listings, sending changes and adding drafts. It looks like LeopardOS 97, a classic 90s desktop; a modern LeopardOS 26 look (with light and dark modes) is in Control Panel → Display. The grey bar at the bottom holds the five everyday programs (My Shop, Review Changes, Add Listings, History, Control Panel); Start has everything else and a list of open windows. On a phone each window fills the screen and the bar becomes six big tabs, sized to clear an iPhone's notch and home bar. To try it on a simulated iPhone (a Mac with Xcode), run `python tools/iphone.py --demo-folder /some/scratch/folder`: it starts the iPhone 18 Pro simulator and opens LeopardOS in its Safari. `--list` shows the phones you can pick with `--device`, and `--real` uses your real shop instead of the pretend one. `python etsy_web.py --demo` runs it against the pretend shop, so you can play with it safely. It isn't in the packaged app yet.
-- **On your phone, anywhere (Google Cloud):** `tools/gcp/deploy.sh PROJECT_ID` puts LeopardOS on a free-tier e2-micro server with https and a password, using the pretend shop. It asks for a password the first time and keeps only a scrambled copy (in `~/.config/leopardos/password.json`). Run it again to send the latest commit. It prints the address to open on your phone, a free `<ip>.sslip.io` name, so there's no domain to buy. Google may bill the server's public IP address (about $3.65 a month), so check the billing report. To change the password, delete that file and deploy again. To remove everything, delete the Google Cloud project. To run your real shop there, Etsy's sign-in needs more work first: it sends you back to `localhost`.
 - **Build the app:** `python build.py` builds for the computer you run it on, and writes a zip to `dist/`. To build the Windows and Mac versions, use the GitHub Actions workflow in `.github/workflows/build.yml`.
+
+### Running LeopardOS
+
+```
+python etsy_web.py            # your real shop
+python etsy_web.py --demo     # a pretend 447-listing shop, safe to play with
+```
+
+It opens in your browser and only answers to your own computer. The pretend shop is kept in `demo/`; use `--demo-folder PATH` to keep it somewhere else.
+
+**On a simulated iPhone** (needs a Mac with Xcode):
+
+```
+python tools/iphone.py                        # the pretend shop on an iPhone 18 Pro
+python tools/iphone.py --list                 # the phones you can choose from
+python tools/iphone.py --device "iPhone 17"   # a different one
+```
+
+Add `--real` to use your real shop.
+
+### Putting LeopardOS online (Google Cloud)
+
+This puts LeopardOS on a small Google Cloud server, so you can use it on your phone anywhere. It has https and a password, and **it runs the pretend shop only**. Using a real shop there needs more work first, because Etsy's sign-in sends you back to `localhost`.
+
+You need the `gcloud` command, signed in, and a Google Cloud project with billing turned on. Then run:
+
+```
+GCP_ACCOUNT=you@example.com tools/gcp/deploy.sh PROJECT_ID
+```
+
+- **First time:** it asks you to choose a password, creates the server, and prints the address to open on your phone. The address is a free `sslip.io` one, so there's no domain to buy.
+- **To update:** run the same command again. It sends your last commit, so commit your changes first. Merging on GitHub doesn't update the server.
+- **`GCP_ACCOUNT`** picks which Google account to use. Without it, `gcloud` uses its current default, which might be a work account.
+- **Logging on:** you stay logged on for 30 days, including through updates and restarts. Start has **Log Off** in place of Shut Down. Five wrong passwords lock that visitor out for 15 minutes.
+- **To change the password:** delete `~/.config/leopardos/password.json` and deploy again. This logs everyone off.
+- **Cost:** the server is the free-tier size (e2-micro), but Google may charge about $3.65 a month for its public address. Check your billing report.
+- **To remove it all:** delete the Google Cloud project. If the project has other things in it, delete only the `leopardos` server, its `leopardos-ip` address and the `leopardos-web` firewall rule.
