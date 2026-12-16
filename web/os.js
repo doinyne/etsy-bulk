@@ -524,10 +524,8 @@
       ...(wins.length ? [heading("Open windows"),
         ...wins.map((w) => item(w.icon || "paper", w.title, () => w.restore(), { active: w === top, close: () => w.close() })),
         el("div", { class: "sep" })] : []),
-      ...apps.filter((a) => a.tool).map((a) => item(a.icon, a.title, () => LOS.open(a.id))),
-      el("div", { class: "sep" }),
-      heading("Coming soon"),
-      ...apps.filter((a) => a.soon).map((a) => item(a.icon, a.title, () => LOS.open(a.id))),
+      // coming-soon apps sit with the rest: each says so when it's opened
+      ...[...apps.filter((a) => a.tool), ...apps.filter((a) => a.soon)].map((a) => item(a.icon, a.title, () => LOS.open(a.id))),
       el("div", { class: "sep" }),
       ...apps.filter((a) => !a.soon && !a.tool).map((a) => item(a.icon, a.title, () => LOS.open(a.id))),
       el("div", { class: "sep" }),
