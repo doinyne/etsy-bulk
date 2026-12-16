@@ -301,7 +301,7 @@
         buttons: ["Download my shop", "Later"] });
       if (ans === "Download my shop") await LOS.downloadShop();
     }
-    LOS.open("shop");
+    // no window opens by itself: you start at a clear desktop and pick a program
     if (st.demo && !sessionStorage.getItem("leopardos-demo-tip")) {
       sessionStorage.setItem("leopardos-demo-tip", "1");
       LOS.msgBox({ title: "Practice mode", icon: "info",
