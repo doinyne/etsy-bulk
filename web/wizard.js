@@ -17,7 +17,7 @@
     const body = el("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } },
       el("div", { class: "wizard" }, art, page), el("hr"),
       el("div", { class: "buttons", style: { marginTop: "0" } }, back, next, cancel));
-    const w = LOS.WM.open({ id: "wizard", title: "Add Listings Wizard", icon: "add", width: 780, height: 600, body,
+    const w = LOS.WM.open({ id: "wizard", title: "Add Listings Wizard", icon: "add", width: 860, height: 690, body,
       onClose: async () => st.step >= 4 || (!dirty() && (st.scratch || !st.template)) ||
         LOS.confirm("Close the wizard? What you've typed in so far will be lost.", { ok: "Close", icon: "question" }) });
 
@@ -70,6 +70,8 @@
       next.textContent = st.step === 3 ? (st.scratch ? "Create draft" : "Create drafts") : st.step >= 4 ? "Finish" : "Next >";
       next.disabled = (st.step === 1 && !st.template) || (st.step === 3 && !st.scratch && (!st.check || st.check.problems.length > 0));
       page.replaceChildren(...(st.scratch && st.step ? { 2: scratchPage, 3: checkScratch }[st.step] : [welcome, chooseTemplate, editItems, checkPage][st.step])());
+      art.classList.toggle("hidden", st.step === 2 || (st.scratch && st.step === 3)); // forms get the whole width
+      page.classList.toggle("roomy", st.step === 2 || (st.scratch && st.step === 3));
       const f = page.querySelector("[autofocus]");
       if (f) f.focus();
     }

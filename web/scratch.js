@@ -144,7 +144,7 @@
           ["Who makes it", (WHO.find(([v]) => v === d.who_made) || [])[1]], ["When it's made", nameOf(setup.when_made, d.when_made)],
           ["When it expires", d.renew ? "Renews itself (Etsy charges its fee)" : "Doesn't renew itself"]];
         details.replaceChildren(el("dl", { class: "facts" }, ...facts.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v || "-" })])),
-          el("div", { style: { marginTop: "10px" } }, el("button", { class: "btn small", text: "Change these...", onclick: () => { one.open = true; drawDetails(); } })));
+          el("div", { style: { marginTop: "20px" } }, el("button", { class: "btn small", text: "Change these...", onclick: () => { one.open = true; drawDetails(); } })));
         return;
       }
       const choice = (key, list, empty, none) => {
@@ -176,13 +176,13 @@
         ...row("Who makes it:", choice("who_made", WHO.map(([id, name]) => ({ id, name })), "")),
         ...row("When it's made:", choice("when_made", setup.when_made, "")),
         el("span"), el("div", {}, el("label", {}, renew, "Renew automatically when it expires (Etsy charges its fee each time)"))),
-      el("div", { class: "row", style: { marginTop: "10px" } }, el("button", { class: "btn small", text: "Check Etsy again", onclick: () => getSetup(true) }),
+      el("div", { class: "row", style: { marginTop: "22px" } }, el("button", { class: "btn small", text: "Check Etsy again", onclick: () => getSetup(true) }),
         el("span", { class: "hint", text: "Use this after adding a profile on Etsy. Your choices are remembered for next time." })));
     }
 
     drawPrices();
     getSetup();
-    const part = (name, ...kids) => el("fieldset", { class: "part" }, el("legend", { text: name }), ...kids);
+    const part = (name, ...kids) => el("section", { class: "part" }, el("h3", { text: name }), ...kids);
     return [el("h2", { text: "Your new listing" }),
       one.problems.length ? el("div", { class: "note bad" }, el("b", { text: `${plural(one.problems.length, "thing")} to fix:` }),
         el("ul", {}, ...one.problems.map((p) => el("li", { text: p })))) : null,

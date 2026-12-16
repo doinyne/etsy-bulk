@@ -28,6 +28,7 @@ Long term, this is the first piece of a possible "one-stop shop" app for Etsy se
 - **Pace requests:** 0.15 s between calls (Etsy allows about 10 per second), with retries on 429 and 5xx errors. Refresh the token on expiry and on a 401.
 - **Validate before sending:** title of 140 characters or fewer, 13 tags or fewer, each tag 20 characters or fewer, price of £0.20 or more, quantity 0 to 999.
 - **Write for a non-technical user.** Messages must be plain English.
+- **Give forms and text room to breathe.** No boxes inside boxes, labels above fields on long forms (`.page.roomy` in `web/os.css`), clear gaps between sections, and nothing touching an edge. Check at computer and phone sizes, in both looks.
 
 ## Etsy API notes
 - Base URL `https://api.etsy.com/v3/application`. The `x-api-key` header is `keystring:shared_secret`. Auth is `Bearer <access_token>`; the token's prefix before the `.` is the user_id.

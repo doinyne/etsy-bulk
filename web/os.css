@@ -291,10 +291,10 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 12px 0; }
   box-shadow: inset -1px 0 var(--dark), inset 1px 1px var(--light), inset -2px 0 var(--shadow), inset 2px 2px var(--hilite);
 }
 .tabs button.on { margin-top: 0; padding-bottom: 8px; margin-bottom: -2px; position: relative; z-index: 2; }
-.tabpanel { flex: 1; min-height: 0; box-shadow: var(--raised); padding: 16px; overflow: auto; }
+.tabpanel { flex: 1; min-height: 0; box-shadow: var(--raised); padding: 24px; overflow: auto; }
 
 /* forms */
-.form { display: grid; grid-template-columns: max-content 1fr; gap: 10px 14px; align-items: center; }
+.form { display: grid; grid-template-columns: max-content 1fr; gap: 16px 18px; align-items: center; }
 .form > label { text-align: right; }
 .form .full { grid-column: 1 / -1; }
 .form .top { align-self: start; padding-top: 7px; }
@@ -358,13 +358,39 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 12px 0; }
 .btn.way svg { width: 34px; height: 34px; }
 .btn.way > span:last-child { display: flex; flex-direction: column; gap: 4px; line-height: 1.4; }
 .btn.way b { font-size: 1.15em; }
-.part { padding: 14px; margin: 0; min-width: 0; flex: none; }
+/* forms: no boxes inside boxes, labels above their fields, and space between everything */
+.wizard .page.roomy { gap: 22px; padding: 10px 24px 28px; }
+.page.roomy h2 { margin: 0; }
+.page.roomy .form { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.page.roomy .form > label { text-align: left; padding: 0; margin-top: 16px; }
+.page.roomy .form > label:first-child { margin-top: 0; }
+.page.roomy .form > span:empty { display: none; }
+.page.roomy .form > span:empty + div { margin-top: 16px; }
+.page.roomy input[type=text], .page.roomy select, .page.roomy textarea { padding: 9px 11px; line-height: 1.4; }
+.page.roomy select { min-height: 38px; }
+.page.roomy .btn { padding: 8px 16px; }
+.page.roomy .thumb .btn { padding: 4px 6px; }
+.page.roomy .tagbox { padding: 9px; gap: 7px; }
+.page.roomy .dropzone { padding: 22px; }
+.page.roomy .item-card { padding: 24px 0 0; gap: 18px; box-shadow: none; border-top: 1px solid var(--shadow); border-radius: 0; }
+.page.roomy .item-card > .row:first-child { font-size: 1.15em; }
+.part { margin: 0; min-width: 0; flex: none; }
+.part + .part { border-top: 1px solid var(--shadow); padding-top: 24px; margin-top: 6px; }
+.part h3 { margin: 0 0 16px; font-size: 1.15em; }
+.page.roomy .new-sizes th { background: none; box-shadow: none; padding: 0 12px 8px 0; }
+.page.roomy .new-sizes td { padding: 0 12px 12px 0; }
+.page.roomy .new-sizes td:last-child { padding-right: 0; }
+.page.roomy .facts { gap: 12px 24px; }
 .part .kinds { gap: 8px 18px; flex-wrap: wrap; }
 .part select { max-width: 100%; }
 .note ul { margin: 4px 0 0; padding-left: 20px; }
-.new-sizes td.num { width: 90px; }
-.new-sizes td.size + td + td + td { width: 120px; }
-.new-sizes td.x { width: 44px; }
+.new-sizes td.num { width: 118px; }
+.new-sizes td.size + td + td + td { width: 170px; }
+.new-sizes td.x { width: 54px; }
+.own-sizes td { padding-top: 8px; padding-bottom: 8px; }
+.own-sizes td.num { width: 100px; }
+.own-sizes td.size + td + td + td { width: auto; }
+.own-sizes td.x { text-align: center; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -571,30 +597,36 @@ html.pocket .shoplist tr.sel { background: var(--select); }
 html.pocket .shoplist tr.sel td:nth-child(4) { color: #ddd; }
 
 /* forms: labels above fields */
-html.pocket .form { grid-template-columns: minmax(0, 1fr); gap: 5px; }
-html.pocket .form > label { text-align: left; margin-top: 9px; padding-top: 0; }
+html.pocket .form { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+html.pocket .form > label { text-align: left; margin-top: 14px; padding-top: 0; }
+html.pocket .form > label:first-child { margin-top: 0; }
 html.pocket .form > span:empty { display: none; }
 html.pocket .tabs { overflow-x: auto; scrollbar-width: none; }
 html.pocket .tabs button { padding: 10px 9px; white-space: nowrap; }
 html.pocket .tabs button.on { padding-bottom: 12px; }
-html.pocket .tabpanel { padding: 14px; }
+html.pocket .tabpanel { padding: 18px 16px; }
 html.pocket .grid-table td.lbl { white-space: normal; }
 html.pocket .grid-table th { padding: 6px 5px; }
 html.pocket .grid-table input { padding: 5px 6px; }
-html.pocket .grid-table td:nth-child(2) { width: 68px !important; }
-html.pocket .grid-table td:nth-child(3) { width: 58px !important; }
+html.pocket .grid-table:not(.new-sizes) td:nth-child(2) { width: 68px !important; }
+html.pocket .grid-table:not(.new-sizes) td:nth-child(3) { width: 58px !important; }
 /* long names in other lists: scroll sideways rather than shrink to nothing */
 html.pocket .listview:not(.shoplist) table { table-layout: auto; }
 
 /* wizard */
 html.pocket .wizard .art { display: none; }
-html.pocket .part { padding: 12px 10px; }
+html.pocket .wizard .page.roomy { padding: 6px 8px 20px; gap: 20px; }
+html.pocket .page.roomy .dropzone { padding: 18px 14px; }
 html.pocket .part select { width: 100%; }
 /* each size is a small block: its name on top, price, stock and SKU below */
 html.pocket .new-sizes, html.pocket .new-sizes tbody { display: block; }
 html.pocket .new-sizes thead { display: none; }
-html.pocket .new-sizes tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--shadow); }
-html.pocket .new-sizes td { display: block; padding: 0; width: auto !important; }
+html.pocket .new-sizes tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; padding: 16px 0; border-bottom: 1px solid var(--shadow); }
+html.pocket .new-sizes tr:first-child { padding-top: 0; }
+html.pocket .own-sizes td.size { font-weight: bold; align-self: center; }
+html.pocket .own-sizes td.size::before { display: none; }
+html.pocket .own-sizes td.x { align-self: center; }
+html.pocket .tabpanel .new-sizes td, html.pocket .page.roomy .new-sizes td { display: block; padding: 0; width: auto !important; }
 html.pocket .new-sizes td::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--muted); }
 html.pocket .new-sizes td.size { grid-column: 1 / 3; }
 html.pocket .new-sizes td.x { grid-column: 3; grid-row: 1; align-self: end; justify-self: end; }
@@ -980,3 +1012,8 @@ html.t26 .libpic { border-color: var(--line); border-radius: 8px; }
 html.t26 .libtile .open { border-radius: 10px; }
 html.t26 .libtile.sel .open { background: var(--sel-soft); color: var(--text); }
 html.t26 .libtile.sel .meta { color: var(--muted); }
+
+/* Modern: section lines are light, and all four tabs of a listing fit on a phone */
+html.t26 .part + .part, html.t26 .page.roomy .item-card { border-top-color: var(--line); }
+html.t26.pocket .new-sizes tr { border-bottom-color: var(--line); }
+html.t26.pocket .tabs button { padding: 9px 8px; }
