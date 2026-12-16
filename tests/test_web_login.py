@@ -72,6 +72,17 @@ def test_strangers_are_sent_to_the_log_on_page(hosted):
     assert status == 200 and b"Log on to LeopardOS" in page and app.token.encode() not in page
 
 
+def test_anyone_can_read_the_privacy_policy(hosted):
+    app, visitor = hosted
+    v = visitor()
+    status, headers, page = v.request("GET", "/privacy", token=False)
+    assert status == 200 and headers["Content-Type"].startswith("text/html")
+    assert b"Privacy Policy" in page and app.token.encode() not in page
+    assert b'href="/privacy"' in v.request("GET", "/login", token=False)[2]
+    for path in ("/privacy/../index.html", "/privacy/x", "/os.js"):  # and nothing else has opened up
+        assert v.request("GET", path, token=False)[0] == 303
+
+
 def test_the_api_is_closed_without_logging_on_even_with_the_token(hosted):
     app, visitor = hosted
     v = visitor()

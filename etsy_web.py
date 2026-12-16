@@ -598,6 +598,8 @@ def login_page(message=""):
     box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }}
   button:active {{ box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; }}
   .user {{ position: absolute; left: -9999px; }}
+  .foot {{ font-size: 14px; }}
+  .foot a {{ color: #0000b0; display: inline-block; padding: 8px 0; }}
 </style></head>
 <body><form method="post" action="/login">
   <h1>Log on to LeopardOS</h1>
@@ -606,6 +608,7 @@ def login_page(message=""):
     <input class="user" name="username" value="leopardos" autocomplete="username" tabindex="-1" aria-hidden="true">
     <input type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required autofocus>
     <button type="submit">OK</button>
+    <p class="foot"><a href="/privacy">Privacy policy</a></p>
   </div>
 </form></body></html>""".encode()
 
@@ -718,6 +721,8 @@ def make_handler(app, port_holder):
             if not self._host_ok():
                 return self._send(403, {"error": "forbidden"})
             path = unquote(urlparse(self.path).path)
+            if path == "/privacy":  # open to everyone, logged on or not
+                return self._static("/privacy.html")
             if app.password and path == "/login":
                 return self._send(200, login_page(), "text/html; charset=utf-8")
             if not self._signed_in():
