@@ -106,6 +106,7 @@ button.btn, .btn {
 .btn:disabled { color: var(--shadow); text-shadow: 1px 1px 0 var(--light); }
 .btn.big { font-size: 1.15em; padding: 8px 18px; font-weight: bold; }
 .btn.danger:not(:disabled) { color: #a00000; font-weight: bold; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }
 .btn.small { min-width: 0; padding: 1px 6px; min-height: 19px; }
 .btn.tool { min-width: 0; display: inline-flex; flex-direction: column; align-items: center;
   gap: 2px; padding: 3px 6px; box-shadow: none; }
@@ -398,6 +399,40 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 8px 0; }
 ::-webkit-scrollbar-thumb { background: var(--face); box-shadow: var(--raised); }
 ::-webkit-scrollbar-button:single-button { background: var(--face); box-shadow: var(--raised); display: block; height: 16px; width: 16px; }
 ::-webkit-scrollbar-corner { background: var(--face); }
+
+/* ---------- Library ---------- */
+.lib { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.lib.drop .libgrid { outline: 3px dashed var(--select); outline-offset: -8px; }
+.lib-adding { padding: 6px 8px; flex: none; }
+.lib-adding .progress { margin-top: 4px; }
+.libgrid { flex: 1; min-height: 0; overflow: auto; background: var(--field); box-shadow: var(--sunken); padding: 10px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; }
+.libgrid .empty { grid-column: 1 / -1; padding: 40px 20px; text-align: center; color: var(--muted); line-height: 1.5; }
+.libtile { position: relative; min-width: 0; }
+.libtile .open { display: block; width: 100%; padding: 4px; border: 1px solid transparent; background: none; text-align: center; cursor: default; }
+.libtile .open:hover { border-color: var(--shadow); }
+.libtile .open:focus-visible { outline: 1px dotted var(--text); }
+.libtile.sel .open { background: var(--select); color: #fff; }
+.libtile .pick { position: absolute; left: 4px; top: 4px; padding: 6px; z-index: 1; }
+/* a checked background, so see-through artwork is obvious */
+.libpic { height: 112px; display: grid; place-items: center; overflow: hidden; color: #000; border: 1px solid var(--shadow);
+  background: #fff repeating-conic-gradient(#e4e4e4 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
+.libpic img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; display: block; }
+.libpic.plain { background: #fff; }
+.libpic.plain svg { width: 40px; height: 40px; }
+.libpic .words { padding: 8px 8px 8px 28px; width: 100%; height: 100%; overflow: hidden; text-align: left; white-space: pre-wrap;
+  overflow-wrap: anywhere; line-height: 1.35; }
+.libpic .badge { font-weight: bold; margin-top: -22px; }
+.libtile .name { margin-top: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.libtile .meta { font-size: 0.9em; color: var(--muted); }
+.libtile.sel .meta { color: #ddd; }
+.lib-detail .libpic { height: min(300px, 38vh); margin-bottom: 10px; }
+.lib-detail .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 10px 0 0; }
+.lib-detail .facts dt { color: var(--muted); }
+.lib-detail .facts dd { margin: 0; }
+.lib-detail textarea { width: 100%; height: min(260px, 34vh); resize: vertical; }
+.lib-detail .namerow { display: flex; gap: 6px; align-items: center; }
+.lib-detail .namerow input { flex: 1; min-width: 0; }
 
 /* ======================================================================
    Pocket mode: phones and other narrow screens (html.pocket, set by os.js).
@@ -834,3 +869,14 @@ html.pocket .review-head > .btn { white-space: normal; line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) {
   html.pocket #start-menu { animation: none !important; }
 }
+
+/* Library on a phone: two across, with a tick box big enough to tap */
+html.pocket .libgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; }
+html.pocket .libtile .pick { padding: 8px; }
+html.pocket .libpic .words { padding-left: 38px; }
+html.pocket .toolbar.filters > .field.show { flex: 1 1 100%; }
+html.t26 .libgrid { box-shadow: inset 0 0 0 1px var(--line); }
+html.t26 .libpic { border-color: var(--line); border-radius: 8px; }
+html.t26 .libtile .open { border-radius: 10px; }
+html.t26 .libtile.sel .open { background: var(--sel-soft); color: var(--text); }
+html.t26 .libtile.sel .meta { color: var(--muted); }

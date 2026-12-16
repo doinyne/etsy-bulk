@@ -227,6 +227,11 @@
     add: ["Adding listings", [
       "Open Add Listings. Pick an existing listing as a template: the new listings copy its sizes, prices, shipping and print partner.",
       "Drop in photos (one new listing per photo), add titles, descriptions and tags, then create them. They're made as drafts, which cost nothing until you publish them."]],
+    library: ["Library", [
+      "Library is in the Start menu. It keeps the files you print from: pictures, design files (PDF, PSD, AI and more), text and fonts. Each file can be up to 200 MB and is kept exactly as you added it.",
+      "Press Add files, or drag files onto the window. Press New text to write something, such as a quote for a print.",
+      "Open a picture to see how big it can be printed and still look sharp.",
+      "Keep your own copy of important artwork too. Deleting a file from the Library can't be undone."]],
     delete: ["Deleting", [
       "Select listings in My Shop and choose Delete. You'll be offered Hide instead, which keeps the listing so you can bring it back.",
       "To delete for good, type the confirmation shown (for example DELETE 3). Deleted listings can't be restored on Etsy."]],
