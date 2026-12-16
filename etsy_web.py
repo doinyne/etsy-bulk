@@ -42,8 +42,11 @@ LISTING_FIELDS = set(eb.EDITABLE)
 VARIATION_FIELDS = {"price", "quantity", "sku", "is_enabled"}
 MAX_UPLOAD = 25 * 1024 * 1024
 
-# Logging in, when LeopardOS runs on a server (see --password-file)
-SESSION_COOKIE = "leopardos_session"
+# Logging in, when BatchwiseLab runs on a server (see --password-file)
+SESSION_COOKIE = "leopardos_session"  # the old name: changing it would log everyone off
+# The only files anyone can see without logging on.
+PUBLIC_FILES = {"/privacy": "/privacy.html", "/logo.svg": "/logo.svg", "/wordmark.svg": "/wordmark.svg",
+                "/apple-touch-icon.png": "/apple-touch-icon.png"}
 SESSION_SECONDS = 30 * 24 * 3600   # stay logged in on a phone for 30 days
 MAX_FAILURES = 5                    # wrong passwords from one address...
 LOCKOUT_SECONDS = 15 * 60           # ...within this time lock it out for a while
@@ -580,9 +583,11 @@ def login_page(message=""):
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="LeopardOS">
+<meta name="apple-mobile-web-app-title" content="BatchwiseLab">
 <meta name="theme-color" content="#008080">
-<title>Log on to LeopardOS</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Log on to BatchwiseLab</title>
 <style>
   html, body {{ margin: 0; height: 100%; background: #008080; font: 16px Tahoma, Verdana, "Segoe UI", sans-serif; }}
   body {{ display: grid; place-items: center; padding: 16px; box-sizing: border-box; }}
@@ -597,14 +602,16 @@ def login_page(message=""):
   button {{ font: inherit; align-self: flex-end; min-width: 96px; min-height: 38px; border: 0; background: #c0c0c0;
     box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }}
   button:active {{ box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; }}
+  .name {{ align-self: center; margin: 6px 0 4px; }}
   .user {{ position: absolute; left: -9999px; }}
   .foot {{ font-size: 14px; }}
   .foot a {{ color: #0000b0; display: inline-block; padding: 8px 0; }}
 </style></head>
 <body><form method="post" action="/login">
-  <h1>Log on to LeopardOS</h1>
+  <h1>Log on to BatchwiseLab</h1>
   <div class="body">
-    <p>Type your password to use LeopardOS.</p>{note}
+    <img class="name" src="/wordmark.svg" alt="" height="28">
+    <p>Type your password to use BatchwiseLab.</p>{note}
     <input class="user" name="username" value="leopardos" autocomplete="username" tabindex="-1" aria-hidden="true">
     <input type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required autofocus>
     <button type="submit">OK</button>
@@ -629,7 +636,7 @@ def make_handler(app, port_holder):
     }
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "LeopardOS/97"
+        server_version = "BatchwiseLab"
 
         def log_message(self, *a):
             pass
@@ -721,8 +728,8 @@ def make_handler(app, port_holder):
             if not self._host_ok():
                 return self._send(403, {"error": "forbidden"})
             path = unquote(urlparse(self.path).path)
-            if path == "/privacy":  # open to everyone, logged on or not
-                return self._static("/privacy.html")
+            if path in PUBLIC_FILES:  # open to everyone, logged on or not
+                return self._static(PUBLIC_FILES[path])
             if app.password and path == "/login":
                 return self._send(200, login_page(), "text/html; charset=utf-8")
             if not self._signed_in():
@@ -792,7 +799,7 @@ def free_port(preferred=8095):
 
 class Server(ThreadingHTTPServer):
     # A browser asks for the page's files all at once. The default queue holds 5
-    # waiting connections, so the rest were refused and parts of LeopardOS
+    # waiting connections, so the rest were refused and parts of BatchwiseLab
     # (whole apps) went missing at random.
     request_queue_size = 128
 
@@ -810,7 +817,7 @@ def serve(app, port=None, open_browser=True):
 def set_password(path):
     """Ask for a new password (twice) and save it, salted and hashed, to path."""
     while True:
-        first = getpass.getpass("New LeopardOS password (at least 10 characters): ")
+        first = getpass.getpass("New BatchwiseLab password (at least 10 characters): ")
         if len(first) < 10:
             print("That's too short. Use at least 10 characters.")
             continue
@@ -876,7 +883,7 @@ def main(argv=None):
     if args.public_host:
         url = f"https://{args.public_host}/"
         args.no_browser = True
-    print(f"LeopardOS is running at {url}", flush=True)
+    print(f"BatchwiseLab is running at {url}", flush=True)
     print("Keep this window open while you use it. Close it (or press Ctrl+C) to stop.")
     if not args.no_browser:
         threading.Timer(0.5, lambda: OPEN_BROWSER(url)).start()
@@ -886,7 +893,7 @@ def main(argv=None):
         pass
     finally:
         server.server_close()
-    print("\nLeopardOS has shut down. Goodbye!")
+    print("\nBatchwiseLab has shut down. Goodbye!")
 
 
 if __name__ == "__main__":

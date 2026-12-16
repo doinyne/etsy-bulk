@@ -1,4 +1,4 @@
-/* LeopardOS 97 icons: original pixel art drawn on a 16x16 grid. */
+/* The icons: original pixel art drawn on a 16x16 grid. The logo comes from brand.js. */
 (function () {
   const S = (inner) => `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${inner}</svg>`;
   const R = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
@@ -12,13 +12,7 @@
   const spots = R(5, 6, 2, 1, SP) + R(9, 9, 2, 1, SP) + R(6, 10, 1, 1, SP) + R(10, 5, 1, 1, SP) + R(8, 7, 1, 1, SP);
 
   const I = {
-    paw: S(
-      `<circle cx="4" cy="5" r="1.8" fill="${A}" stroke="${K}" stroke-width=".6"/>` +
-      `<circle cx="7" cy="3" r="1.8" fill="${A}" stroke="${K}" stroke-width=".6"/>` +
-      `<circle cx="10.5" cy="3.4" r="1.8" fill="${A}" stroke="${K}" stroke-width=".6"/>` +
-      `<circle cx="13" cy="6.2" r="1.7" fill="${A}" stroke="${K}" stroke-width=".6"/>` +
-      `<ellipse cx="8.4" cy="10.6" rx="4.4" ry="3.8" fill="${A}" stroke="${K}" stroke-width=".6"/>` +
-      R(6, 9, 2, 1, SP) + R(9, 11, 2, 1, SP) + R(7, 12, 1, 1, SP) + R(10, 9, 1, 1, SP)),
+    logo: window.BRAND.flask,
     shop: S(
       R(1, 2, 14, 4, K) + [0, 1, 2, 3, 4, 5].map(i => R(2 + i * 2, 3, 2, 2, i % 2 ? W : A)).join("") +
       R(2, 6, 12, 9, K) + R(3, 6, 10, 8, G) +

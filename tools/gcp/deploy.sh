@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put LeopardOS on a Google Cloud e2-micro (the free-tier size), with https and a password,
+# Put BatchwiseLab on a Google Cloud e2-micro (the free-tier size), with https and a password,
 # so you can use it from your phone anywhere. Runs the pretend shop for now.
 #
 #   tools/gcp/deploy.sh PROJECT_ID              # first time: makes the server; later: updates it
@@ -56,7 +56,7 @@ fi
 say "Opening the web ports (80 for the certificate, 443 for https)"
 if ! "${G[@]}" compute firewall-rules describe "$VM-web" >/dev/null 2>&1; then
   "${G[@]}" compute firewall-rules create "$VM-web" --allow=tcp:80,tcp:443 --target-tags="$VM" \
-    --description="LeopardOS https"
+    --description="BatchwiseLab https"
 fi
 
 say "Making the server (e2-micro, Debian 12, 20 GB standard disk)"
@@ -72,7 +72,7 @@ if ! "${G[@]}" compute instances describe "$VM" --zone="$ZONE" >/dev/null 2>&1; 
   done
 fi
 
-say "Copying LeopardOS (last commit) to the server"
+say "Copying BatchwiseLab (last commit) to the server"
 TAR=$(mktemp -t leopardos).tar.gz
 git -C "$REPO" archive --format=tar.gz -o "$TAR" HEAD
 "${G[@]}" compute scp --zone="$ZONE" "$TAR" "$VM:/tmp/leopardos.tar.gz"
