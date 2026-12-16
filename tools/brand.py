@@ -81,17 +81,14 @@ def flask(outline=False):
     return svg(16, 16, edge + shapes, ' aria-hidden="true" overflow="visible"')
 
 
-def wordmark(main="currentColor", lab=None):
-    parts, x = [], 0
-    for word in ("Batchwise", "Lab"):
-        path = ""
-        for letter in word:
-            rows = LETTERS[letter].split()
-            path += "".join(f"M{a} {b}h{w}v1h-{w}z" for a, b, w, _ in runs(rows, x))
-            x += len(rows[0]) + 1
-        colour = f' fill="{main}"' if word == "Batchwise" else (f' fill="{lab}"' if lab else ' class="lab"')
-        parts.append(f'<path{colour} d="{path}"/>')
-    return svg(x - 1, 7, "".join(parts), ' class="wordmark" role="img" aria-label="BatchwiseLab"')
+def wordmark():
+    path, x = "", 0
+    for letter in "BatchwiseLab":
+        rows = LETTERS[letter].split()
+        path += "".join(f"M{a} {b}h{w}v1h-{w}z" for a, b, w, _ in runs(rows, x))
+        x += len(rows[0]) + 1
+    return svg(x - 1, 7, f'<path fill="{COLOURS["A"]}" d="{path}"/>',
+               ' class="wordmark" role="img" aria-label="BatchwiseLab"')
 
 
 def png(size=180, scale=9, background="#c0c0c0"):
@@ -117,7 +114,7 @@ def files():
                      f"window.BRAND = {{\n  flask: '{flask()}',\n  flaskOutlined: '{flask(True)}',\n"
                      f"  wordmark: '{wordmark()}',\n}};\n").encode(),
         "logo.svg": flask().encode(),
-        "wordmark.svg": wordmark("#fff", "#ffb627").encode(),
+        "wordmark.svg": wordmark().encode(),
         "apple-touch-icon.png": png(),
     }
 

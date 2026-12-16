@@ -77,18 +77,15 @@ html.wall-clouds #desktop {
 .desk-logo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 8px; padding: 24px; color: #fff; text-align: center; pointer-events: none; }
 .desk-logo svg { width: 88px; height: 88px; filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.3)); }
-/* the name in pixel letters, 66 x 7 of them. --px is the size of one, so they stay square and sharp;
+/* the name in pixel letters, 66 x 7 of them. --px is the size of one, so they stay square and sharp.
+   Always the one yellow, so it needs a dark background;
    !important because the rules for icons would squash it. */
-.wordmark { --px: 2px; display: block; fill: currentColor;
+.wordmark { --px: 2px; display: block;
   width: calc(66 * var(--px)) !important; height: calc(7 * var(--px)) !important; }
-.wordmark .lab { fill: #ffb627; }
 .desk-name { margin: 4px 0 8px; }
 .desk-name .wordmark { --px: 5px; filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.35)); }
-.about-name { margin: 0 0 10px; }
+.about-name { margin: 0 0 10px; padding: 12px; background: #000; display: grid; place-items: center; }
 .about-name .wordmark { --px: 3px; }
-.about-name .lab { fill: #8a5200; }
-html.dark .about-name .lab { fill: #ffb627; }
-.desk-name .lab { fill: #ffd27a; }
 .desk-hint { max-width: 26em; opacity: 0.9; text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.4); }
 
 /* ---------- 3D primitives ---------- */
@@ -228,10 +225,9 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 8px 0; }
 
 #start-menu { position: absolute; left: 2px; bottom: 28px; z-index: 160000; display: flex;
   background: var(--face); box-shadow: var(--raised); padding: 3px; }
-#start-menu .banner { flex: none; position: relative; width: 28px; overflow: hidden; background: var(--shadow); color: var(--face); }
+#start-menu .banner { flex: none; position: relative; width: 28px; overflow: hidden; background: #000; }
 #start-menu .banner .wordmark { position: absolute; left: 7px; bottom: 10px; transform-origin: 0 100%;
   transform: translateX(14px) rotate(-90deg); }
-#start-menu .banner .lab { fill: var(--hilite); }
 #start-menu .items { min-width: 230px; display: flex; flex-direction: column; overflow-y: auto; max-height: calc(100vh - 40px); }
 #start-menu .items button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none;
   padding: 5px 8px; text-align: left; cursor: default; white-space: nowrap; }
@@ -660,8 +656,7 @@ html.t26 .task-sep { border: 0; width: 1px; background: var(--line); margin: 8px
 html.t26 #start-menu { left: max(10px, calc(50% - 550px)); bottom: calc(10px + 54px + 8px); border-radius: 18px; padding: 6px;
   background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7);
   box-shadow: var(--win-shadow), inset 0 0 0 1px var(--glass-line); animation: los-fade 0.14s ease-out; }
-html.t26 #start-menu .banner { border-radius: 12px; background: var(--hover); color: var(--muted); }
-html.t26 #start-menu .banner .lab { fill: var(--text); }
+html.t26 #start-menu .banner { border-radius: 12px; }
 html.t26 #start-menu .items { padding-left: 4px; }
 html.t26 #start-menu .items button { border-radius: 9px; }
 html.t26 #start-menu .sep { height: 1px; background: var(--line); box-shadow: none; margin: 4px 8px; }
@@ -833,8 +828,6 @@ html.t26.pocket #start-menu { border-radius: 20px 20px 0 0; animation: los-sheet
 html.t26 .sm-head { color: var(--muted); }
 html.t26 .sm-x { border-radius: 50%; box-shadow: none; background: var(--hover); }
 html.t26.dark .sm-x svg { filter: invert(1); }
-html.t26 .desk-logo { opacity: 0.85; }
-html.t26 .desk-name .lab { fill: #ffd27a; }
 
 html.pocket .review-head > .btn { white-space: normal; line-height: 1.2; }
 
