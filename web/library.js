@@ -221,7 +221,7 @@
     }
     const problems = (list) => LOS.msgBox({ title: "Library", icon: "warn",
       text: `${plural(list.length, "file")} couldn't be added.`,
-      body: el("div", { class: "scrollbox", style: { maxHeight: "160px", padding: "4px 6px" } }, ...list.map((t) => el("div", { text: t }))) });
+      body: el("div", { class: "scrollbox", style: { maxHeight: "160px" } }, ...list.map((t) => el("div", { text: t }))) });
 
     // -- deleting
     async function remove(ids, after) {

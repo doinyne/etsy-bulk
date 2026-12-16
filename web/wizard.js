@@ -63,7 +63,7 @@
 
     function chooseTemplate() {
       const search = el("input", { type: "search", placeholder: "Search your listings...", autofocus: true, style: { width: "100%" } });
-      const list = el("div", { class: "listview", style: { flex: "1", minHeight: "180px" } });
+      const list = el("div", { class: "listview templates", style: { flex: "1", minHeight: "180px" } });
       const card = el("div");
       const draw = () => {
         const q = search.value.trim().toLowerCase();
@@ -201,12 +201,12 @@
       const out = [el("h2", { text: "Check your new listings" })];
       if (c.problems.length) {
         out.push(el("div", { class: "note bad", text: `${plural(c.problems.length, "listing")} need fixing before the drafts can be made. Click Back to fix them.` }));
-        out.push(el("div", { class: "scrollbox", style: { padding: "6px" } }, ...c.problems.map((p) => el("div", { style: { marginBottom: "6px" } },
+        out.push(el("div", { class: "scrollbox" }, ...c.problems.map((p) => el("div", { style: { marginBottom: "6px" } },
           el("b", { text: `New listing ${p.item + 1}${p.title ? ` (${p.title})` : ""}:` }),
           el("ul", { style: { margin: "2px 0" } }, ...p.messages.map((m) => el("li", { text: m })))))));
       } else {
         out.push(el("div", { class: "note", text: `All ${plural(c.ready, "new listing")} look good.` }));
-        out.push(el("div", { class: "scrollbox", style: { padding: "6px" } }, ...st.items.map((i) => el("div", { text: `• ${i.title} (${plural(i.photos.length, "photo")})` }))));
+        out.push(el("div", { class: "scrollbox" }, ...st.items.map((i) => el("div", { text: `• ${i.title} (${plural(i.photos.length, "photo")})` }))));
         out.push(el("p", { text: "Click Create drafts to make them on Etsy. They'll be drafts, so nothing is published or charged." }));
       }
       return out;
@@ -226,7 +226,7 @@
       page.replaceChildren(
         el("h2", { text: "Your drafts are ready" }),
         el("p", { text: `${plural(created.length, "new draft listing")} made.` }),
-        el("div", { class: "scrollbox", style: { padding: "6px" } }, ...created.map((c) => el("div", { class: "row" },
+        el("div", { class: "scrollbox" }, ...created.map((c) => el("div", { class: "row" },
           el("span", { class: "grow", text: "• " + c.title }),
           el("button", { class: "btn small", text: "Open", onclick: () => LOS.loadListings().then(() => LOS.openListing(c.listing_id)) })))),
         el("div", { class: "note", text: "Next: check each draft, then publish it. In My Shop, open a draft and set its Status to Live (Etsy charges its listing fee), or publish from Etsy's Shop Manager." }),

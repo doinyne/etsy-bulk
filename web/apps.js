@@ -244,8 +244,8 @@
   function openHelp(topic) {
     const existing = LOS.WM.get("help");
     if (existing) { existing.restore(); if (typeof topic === "string") existing.show(topic); return existing; }
-    const list = el("div", { class: "listview", style: { flex: "0 0 200px" } });
-    const text = el("div", { class: "sunken selectable", style: { flex: "1", padding: "10px 14px", overflow: "auto", lineHeight: "1.5" } });
+    const list = el("div", { class: "listview" });
+    const text = el("div", { class: "words sunken selectable" });
     const show = (k) => {
       const [title, paras] = TOPICS[k] || TOPICS.start;
       text.replaceChildren(el("h2", { text: title, style: { marginTop: "0" } }), ...paras.map((p) => el("p", { text: p })));
@@ -253,9 +253,9 @@
     };
     list.append(el("table", {}, el("tbody", {}, ...Object.entries(TOPICS).map(([k, [t]]) =>
       el("tr", { "data-k": k, tabindex: "0", onclick: () => show(k), onkeydown: (e) => { if (e.key === "Enter") show(k); } },
-        el("td", { html: icon("help") + " " + LOS.h(t) }))))));
+        el("td", { class: "icon-text", html: icon("help") + LOS.h(t) }))))));
     const w = LOS.WM.open({ id: "help", title: "BatchwiseLab Help", icon: "help", width: 680, height: 440,
-      body: el("div", { style: { display: "flex", gap: "6px", flex: "1", minHeight: "0" } }, list, text) });
+      body: el("div", { class: "help" }, list, text) });
     w.show = show;
     show(typeof topic === "string" ? topic : "start");
     return w;

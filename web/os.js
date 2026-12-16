@@ -215,7 +215,7 @@
     const x = o.x ?? (o.modal || o.center ? (dw - width) / 2 : 90 + n * 26);
     const y = o.y ?? (o.modal || o.center ? Math.max(10, (dh - hh) / 2.4) : 16 + n * 22);
     win.style.left = Math.max(0, Math.min(x, dw - width)) + "px";
-    win.style.top = Math.max(0, Math.min(y, dh - 40)) + "px";
+    win.style.top = Math.max(0, Math.min(y, dh - hh - 8)) + "px";
 
     dragger(tb, (dx, dy, start) => {
       if (w.maximized || LOS.isPocket()) return;
@@ -256,7 +256,7 @@
     WM.wins.set(id, w);
     w.focus();
     const first = win.querySelector("[autofocus]") || (o.modal && win.querySelector(".buttons .default, .buttons .btn"));
-    if (first) setTimeout(() => first.focus(), 0); else win.focus();
+    if (first) setTimeout(() => first.focus({ preventScroll: true }), 0); else win.focus();
     return w;
   };
 
