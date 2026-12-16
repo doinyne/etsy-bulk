@@ -1,98 +1,217 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#008080">
-<title>LeopardOS privacy policy</title>
+<meta name="description" content="How LeopardOS collects, uses, stores and protects Etsy sellers' personal information.">
+<title>Privacy Policy - LeopardOS</title>
 <style>
-  body { margin: 0; background: #008080; color: #000; font: 16px/1.55 Tahoma, Verdana, "Segoe UI", sans-serif;
+  body { margin: 0; background: #008080; color: #000; font: 16px/1.6 Tahoma, Verdana, "Segoe UI", sans-serif;
     padding: max(16px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); }
-  main { max-width: 720px; margin: 0 auto; background: #c0c0c0; padding: 3px;
+  main { max-width: 800px; margin: 0 auto; background: #c0c0c0; padding: 3px;
     box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #dfdfdf, inset -2px -2px #808080, inset 2px 2px #fff; }
-  h1 { margin: 0; padding: 7px 10px; font-size: 17px; color: #fff; background: linear-gradient(90deg, #000080, #1084d0); }
-  .paper { margin: 8px; padding: 6px 18px 18px; background: #fff; overflow-wrap: anywhere;
+  .bar { padding: 7px 10px; font-size: 16px; font-weight: bold; color: #fff; background: linear-gradient(90deg, #000080, #1084d0); }
+  .paper { margin: 8px; padding: 10px 22px 24px; background: #fff; overflow-wrap: break-word;
     box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a; }
-  h2 { margin: 26px 0 6px; font-size: 18px; }
-  p, ul { margin: 8px 0; }
-  ul { padding-left: 22px; }
-  li { margin: 5px 0; }
+  h1 { margin: 12px 0 4px; font-size: 28px; line-height: 1.2; }
+  h2 { margin: 32px 0 8px; font-size: 19px; line-height: 1.3; }
+  h3 { margin: 18px 0 4px; font-size: 16px; }
+  p, ul, ol { margin: 9px 0; }
+  ul, ol { padding-left: 24px; }
+  li { margin: 6px 0; }
   a { color: #0000b0; }
+  .date { margin: 0 0 16px; color: #444; }
   .etsy { padding: 10px 12px; background: #ffffe1; border: 1px solid #000; }
-  mark { background: #ffe34d; font-weight: bold; padding: 0 3px; }
+  nav { margin: 20px 0; padding: 10px 14px; border: 1px solid #808080; }
+  nav ol { margin: 6px 0 0; }
+  nav li { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  th, td { border: 1px solid #808080; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #dfdfdf; }
+  @media (max-width: 640px) {
+    .paper { padding: 8px 14px 20px; }
+    h1 { font-size: 25px; }
+    thead { position: absolute; left: -9999px; }
+    table, tbody, tr, td { display: block; }
+    tr { border: 1px solid #808080; margin: 10px 0; }
+    td { border: 0; padding: 6px 10px; }
+    td:first-child { background: #dfdfdf; font-weight: bold; }
+    td[data-label]::before { content: attr(data-label); display: block; font-weight: bold; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>LeopardOS privacy policy</h1>
+  <div class="bar">LeopardOS</div>
   <div class="paper">
-    <p><b>Last updated:</b> <mark>[DATE]</mark></p>
+    <h1>Privacy Policy</h1>
+    <p class="date">Last updated: 16 December 2026</p>
 
-    <p>LeopardOS helps Etsy sellers edit their shop listings in bulk. This page explains what information it uses, why, and how you can have it deleted.</p>
+    <p>This policy explains how LeopardOS ("LeopardOS", "we", "us") collects, uses, stores and protects personal information when you use our service to manage your Etsy shop's listings. It also explains your rights and how to use them.</p>
 
     <p class="etsy">The term 'Etsy' is a trademark of Etsy, Inc. This application uses the Etsy API but is not endorsed or certified by Etsy, Inc.</p>
 
-    <h2>The short version</h2>
+    <h2 id="summary">Summary</h2>
     <ul>
-      <li>We use your shop's information only to run LeopardOS for you.</li>
-      <li>We never see your Etsy password.</li>
-      <li>We don't ask Etsy for your orders, buyers, messages or payment details.</li>
-      <li>We don't sell your information, show adverts or use tracking.</li>
-      <li>You can disconnect your shop and ask us to delete your information at any time.</li>
+      <li>We use your information only to provide, secure and support LeopardOS.</li>
+      <li>You sign in on Etsy's website. We never receive your Etsy password.</li>
+      <li>We don't request access to your orders, buyers, messages or payment details.</li>
+      <li>We don't sell your information, use it for advertising, or use it to train artificial intelligence.</li>
+      <li>You can withdraw LeopardOS's access to your shop, and ask us to delete your information, at any time.</li>
     </ul>
 
-    <h2>Who we are</h2>
-    <p>LeopardOS is run by <mark>[FULL NAME OR BUSINESS NAME]</mark>. We are responsible for the information described here (the "data controller"). Contact us at <mark>[CONTACT EMAIL]</mark>.</p>
+    <nav aria-label="Contents"><b>Contents</b>
+      <ol>
+        <li><a href="#who">Who is responsible for your information</a></li>
+        <li><a href="#collect">Information we collect and where it comes from</a></li>
+        <li><a href="#use">How we use it and our legal bases</a></li>
+        <li><a href="#share">Who we share it with</a></li>
+        <li><a href="#transfers">Where it is stored and international transfers</a></li>
+        <li><a href="#keep">How long we keep it</a></li>
+        <li><a href="#security">How we protect it</a></li>
+        <li><a href="#cookies">Cookies and browser storage</a></li>
+        <li><a href="#withdraw">Disconnecting your shop and deleting your information</a></li>
+        <li><a href="#rights">Your rights</a></li>
+        <li><a href="#complaints">Complaints</a></li>
+        <li><a href="#children">Children</a></li>
+        <li><a href="#changes">Changes to this policy</a></li>
+      </ol>
+    </nav>
 
-    <h2>What we store</h2>
+    <h2 id="who">1. Who is responsible for your information</h2>
+    <p>LeopardOS is operated by Dean Lewis, who is the data controller for the personal information described in this policy. For any privacy question or request, email <a href="mailto:deanalexanderlewis@gmail.com">deanalexanderlewis@gmail.com</a>.</p>
+    <p>Etsy is separately responsible for the information it holds about you. Its use of that information is covered by Etsy's own privacy policy.</p>
+
+    <h2 id="collect">2. Information we collect and where it comes from</h2>
+    <h3>From Etsy, when you connect your shop</h3>
+    <p>Etsy asks you to approve the access before it gives us any of this. We request permission to read and edit your listings and to read your shop's details.</p>
     <ul>
-      <li><b>Your Etsy connection.</b> When you connect your shop, you sign in on Etsy's own website. Etsy gives us access tokens, which let LeopardOS work with your shop, and your Etsy user ID.</li>
-      <li><b>Your shop and listings.</b> Your shop's name and ID, its sections, and your listings: titles, descriptions, tags, prices, stock, SKUs, settings and status. This includes listings that aren't live.</li>
-      <li><b>What you make in LeopardOS.</b> Changes you haven't sent yet, new listings, and photos you upload.</li>
-      <li><b>Backups and history.</b> A copy of your listings each time you download your shop, and a record of what was sent to Etsy and whether it worked.</li>
-      <li><b>Log-on information.</b> A scrambled record that keeps you logged on. If a wrong password is entered, we hold the visitor's IP address in memory for a short time, to block people guessing.</li>
-      <li><b>Error reports.</b> Technical details when something goes wrong, which can include the details of the listing involved.</li>
+      <li><b>Connection details:</b> your Etsy user ID, and the access tokens that let LeopardOS work with your shop.</li>
+      <li><b>Shop details:</b> your shop's name, ID and sections, and the other shop information Etsy returns with them.</li>
+      <li><b>Listing details:</b> titles, descriptions, tags, materials, prices, stock, SKUs, settings and status, including listings that are drafts, inactive, expired or sold out.</li>
     </ul>
-
-    <h2>What we use it for</h2>
+    <h3>From you, when you use LeopardOS</h3>
     <ul>
-      <li><b>To run LeopardOS for you:</b> showing your listings, making the changes you approve, and keeping backups and history. We need this to provide the service you asked for (our legal basis is "contract").</li>
-      <li><b>To keep it secure and fix problems.</b> It's in your interest and ours that LeopardOS is safe and works (our legal basis is "legitimate interests").</li>
+      <li><b>Your work:</b> edits you haven't sent, new listings, and photos you upload.</li>
+      <li><b>Messages:</b> your email address and what you write, if you contact us.</li>
     </ul>
-    <p>LeopardOS only changes your Etsy shop when you choose to send a change.</p>
-
-    <h2>Who else handles it</h2>
+    <h3>Created or collected automatically</h3>
     <ul>
-      <li><b>Etsy</b> receives the changes you send and handles your sign-in, under <a href="https://www.etsy.com/legal/privacy/">its own privacy policy</a>.</li>
-      <li><b>Google Cloud</b> provides the server that LeopardOS runs on and stores its files.</li>
+      <li><b>Backups and history:</b> a copy of your listings each time you download your shop, and a record of the changes sent to Etsy and their results.</li>
+      <li><b>Log-on records:</b> a one-way fingerprint of each log-on session and when it expires.</li>
+      <li><b>IP addresses:</b> when a wrong password is entered, the visitor's IP address and the time, to block repeated guessing.</li>
+      <li><b>Error reports:</b> technical details of a fault, which may include details of the listing involved.</li>
     </ul>
-    <p>We don't share your information with anyone else, unless the law requires it.</p>
+    <p>You don't have to give us any of this information, but LeopardOS can't work with your shop unless you connect it. Please don't put sensitive personal information in your listings or uploads.</p>
 
-    <h2>Where it's kept</h2>
-    <p>Our server is in the United States. If you're in the UK or the European Economic Area, this means your information is transferred outside it. We rely on the data protection terms in our agreement with Google for these transfers. Contact us if you'd like to know more.</p>
+    <h2 id="use">3. How we use it and our legal bases</h2>
+    <p>Data protection law requires us to have a legal basis for each use of your personal information.</p>
+    <table>
+      <thead><tr><th>Purpose</th><th>Information used</th><th>Legal basis</th></tr></thead>
+      <tbody>
+        <tr><td>Showing your listings, sending the changes you approve, and keeping backups and history</td>
+          <td data-label="Information used">Connection, shop and listing details; your work; backups and history</td>
+          <td data-label="Legal basis">Contract: needed to provide the service you asked for</td></tr>
+        <tr><td>Keeping you logged on and preventing unauthorised access</td>
+          <td data-label="Information used">Log-on records; IP addresses</td>
+          <td data-label="Legal basis">Contract, and our legitimate interest in keeping LeopardOS and its users' shops secure</td></tr>
+        <tr><td>Finding and fixing faults</td>
+          <td data-label="Information used">Error reports; history</td>
+          <td data-label="Legal basis">Our legitimate interest in providing a reliable service</td></tr>
+        <tr><td>Answering questions and support requests</td>
+          <td data-label="Information used">Messages; relevant shop details</td>
+          <td data-label="Legal basis">Our legitimate interest in supporting the people who use LeopardOS</td></tr>
+        <tr><td>Handling privacy requests and complaints, and meeting other legal duties</td>
+          <td data-label="Information used">Messages; information relevant to the request</td>
+          <td data-label="Legal basis">Legal obligation</td></tr>
+      </tbody>
+    </table>
+    <p>LeopardOS sends changes to your Etsy shop only when you choose to send them. We don't make decisions about you by automated means that have legal or similarly significant effects.</p>
 
-    <h2>How long we keep it</h2>
-    <p>We keep your information while your shop is connected to LeopardOS. When you ask us to delete it, we do so within 30 days, including your backups, history and photos. We may keep the messages you send us for longer if we need them to deal with a question or complaint.</p>
-
-    <h2>Disconnecting and deleting</h2>
+    <h2 id="share">4. Who we share it with</h2>
     <ul>
-      <li><b>To stop LeopardOS using your shop,</b> remove its access in your Etsy account settings.</li>
-      <li><b>To delete what we hold,</b> email <mark>[CONTACT EMAIL]</mark>. We may need to check that the shop is yours first.</li>
+      <li><b>Etsy</b> receives the changes, new listings and photos you choose to send, and the requests needed to read your shop. See <a href="https://www.etsy.com/legal/privacy/">Etsy's privacy policy</a>.</li>
+      <li><b>Google Cloud</b> hosts LeopardOS. It stores and processes the information for us as our data processor, under its <a href="https://cloud.google.com/terms/data-processing-addendum">data processing terms</a>.</li>
+      <li><b>Google Gmail</b> handles the emails you send us.</li>
+      <li><b>Authorities, courts or advisers</b> may receive information where the law requires it, or where it's necessary to establish, exercise or defend legal rights.</li>
     </ul>
-    <p>Deleting your information from LeopardOS doesn't delete anything from your Etsy shop.</p>
+    <p>We don't sell your personal information or share it for advertising.</p>
 
-    <h2>How we protect it</h2>
-    <p>Connections to LeopardOS are encrypted (https), you need to log on to use it, and only we can get into the server. No service can promise perfect security. If a problem puts your information at serious risk, we'll tell you.</p>
+    <h2 id="transfers">5. Where it is stored and international transfers</h2>
+    <p>LeopardOS is hosted by Google Cloud in the United States. If you're in the UK or the European Economic Area, your information is therefore transferred outside your region.</p>
+    <p>For these transfers we rely on Google LLC's certification to the EU-U.S. Data Privacy Framework and its UK Extension. Google explains this in its <a href="https://cloud.google.com/terms/alternative-transfer-solution">data transfer terms</a>. You can contact us for more information about these safeguards.</p>
 
-    <h2>Cookies</h2>
-    <p>We use one cookie, which keeps you logged on for up to 30 days. LeopardOS also saves your display and sound choices in your browser. We don't use advertising or analytics cookies.</p>
+    <h2 id="keep">6. How long we keep it</h2>
+    <table>
+      <thead><tr><th>Information</th><th>How long</th></tr></thead>
+      <tbody>
+        <tr><td>Connection, shop and listing details, your work, backups, history and error reports</td>
+          <td data-label="How long">While you use LeopardOS. We delete them within 30 days of your request, or after 12 months without use.</td></tr>
+        <tr><td>Log-on records</td>
+          <td data-label="How long">Sessions end when you log off, or after 30 days. Expired records are cleared the next time someone logs on.</td></tr>
+        <tr><td>IP addresses from wrong passwords</td>
+          <td data-label="How long">Held in the server's memory only, and cleared whenever LeopardOS restarts. They count towards blocking for 15 minutes.</td></tr>
+        <tr><td>Emails, privacy requests and complaints</td>
+          <td data-label="How long">Up to 12 months after the matter is closed, or longer if the law requires it or a dispute is continuing.</td></tr>
+      </tbody>
+    </table>
 
-    <h2>Your rights</h2>
-    <p>You can ask us for a copy of your information, or ask us to correct it, delete it, move it or limit how we use it. You can also object to how we use it. Email us, and we'll reply within one month. These rights can depend on where you live and the situation.</p>
-    <p>If you're in the UK and unhappy with our answer, you can complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>. Elsewhere, you can contact your local data protection authority.</p>
+    <h2 id="security">7. How we protect it</h2>
+    <ul>
+      <li>Connections to LeopardOS are encrypted using HTTPS.</li>
+      <li>Information stored on our server is encrypted at rest by Google Cloud.</li>
+      <li>You must log on to use LeopardOS, and repeated wrong passwords are blocked.</li>
+      <li>LeopardOS passwords and log-on sessions are stored only as one-way fingerprints, not in readable form.</li>
+      <li>Access to the server is limited to the people who run LeopardOS and, where needed to provide hosting, Google.</li>
+    </ul>
+    <p>No online service can guarantee complete security. If a personal data breach is likely to put your rights and freedoms at high risk, we'll tell you without undue delay. We'll also report breaches to the regulator where the law requires it.</p>
 
-    <h2>Changes to this policy</h2>
-    <p>If we change this policy, we'll update this page and the date at the top. We'll tell connected sellers about important changes before they happen.</p>
+    <h2 id="cookies">8. Cookies and browser storage</h2>
+    <table>
+      <thead><tr><th>Name</th><th>What it does</th><th>How long it lasts</th></tr></thead>
+      <tbody>
+        <tr><td>leopardos_session (cookie)</td>
+          <td data-label="What it does">Keeps you logged on. LeopardOS can't work online without it.</td>
+          <td data-label="How long it lasts">Up to 30 days, or until you log off</td></tr>
+        <tr><td>leopardos-prefs (browser storage)</td>
+          <td data-label="What it does">Remembers the display, start-up and sound settings you choose.</td>
+          <td data-label="How long it lasts">Until you clear this site's data in your browser</td></tr>
+        <tr><td>leopardos-booted, leopardos-demo-tip (browser storage)</td>
+          <td data-label="What it does">Stop the start-up screen and practice-mode message from repeating.</td>
+          <td data-label="How long it lasts">Until you close the browser tab</td></tr>
+      </tbody>
+    </table>
+    <p>The browser storage items stay on your device and aren't sent to us. You can clear them at any time in your browser's settings. We don't use advertising, analytics or tracking technologies.</p>
+
+    <h2 id="withdraw">9. Disconnecting your shop and deleting your information</h2>
+    <ul>
+      <li><b>To disconnect your shop,</b> withdraw LeopardOS's access through your Etsy account, or email us and we'll delete the access tokens we hold.</li>
+      <li><b>To delete your information,</b> email us from the address linked to your shop, or tell us how we can confirm the shop is yours. Disconnecting on its own doesn't delete the copy we hold.</li>
+    </ul>
+    <p>Deleting your information from LeopardOS doesn't delete anything from Etsy.</p>
+
+    <h2 id="rights">10. Your rights</h2>
+    <p>Under UK data protection law, and similar laws elsewhere, you have the right to:</p>
+    <ul>
+      <li><b>Access:</b> ask for a copy of your personal information.</li>
+      <li><b>Rectification:</b> ask us to correct information that's wrong or incomplete.</li>
+      <li><b>Erasure:</b> ask us to delete your information.</li>
+      <li><b>Restriction:</b> ask us to limit how we use your information.</li>
+      <li><b>Portability:</b> ask for the information you provided in a commonly used, machine-readable format.</li>
+      <li><b>Objection:</b> object to any use that relies on our legitimate interests.</li>
+    </ul>
+    <p>Some of these rights apply only in certain situations. To use any of them, email <a href="mailto:deanalexanderlewis@gmail.com">deanalexanderlewis@gmail.com</a>. It's normally free. We may ask you to confirm who you are, and we'll respond within one month. If a request is complex, or you've made several, the law allows us up to two more months. We'll tell you within the first month if we need them.</p>
+
+    <h2 id="complaints">11. Complaints</h2>
+    <p>If you're unhappy with how we've handled your personal information, email <a href="mailto:deanalexanderlewis@gmail.com?subject=Data%20protection%20complaint">deanalexanderlewis@gmail.com</a> with the subject "Data protection complaint". We'll acknowledge your complaint within 30 days, look into it, and tell you the outcome without undue delay.</p>
+    <p>You can also complain to the UK's data protection regulator, the Information Commission (formerly the Information Commissioner's Office, or ICO), at <a href="https://ico.org.uk/make-a-complaint/">ico.org.uk/make-a-complaint</a>. If you live in the European Economic Area, you can contact your national data protection authority.</p>
+
+    <h2 id="children">12. Children</h2>
+    <p>LeopardOS is a business tool for Etsy sellers. It isn't intended for anyone under 18, and we don't knowingly collect children's information.</p>
+
+    <h2 id="changes">13. Changes to this policy</h2>
+    <p>We may update this policy when LeopardOS or the law changes. The date at the top shows the latest version. If a change significantly affects how we use your information, we'll tell you in LeopardOS before it takes effect.</p>
   </div>
 </main>
 </body>
