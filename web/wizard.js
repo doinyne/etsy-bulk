@@ -106,14 +106,19 @@
         }
         render();
       };
+      const fromLibrary = async () => {
+        const chosen = await LOS.pickFromLibrary({ hint: "Each picture you choose starts a new listing." });
+        if (chosen.length) startFrom(chosen);
+      };
       // A phone has nothing to drag from, so the button opens its photo library (or camera).
       const pick = el("input", { type: "file", accept: "image/*", multiple: true, class: "hidden",
         onchange: () => { const f = [...pick.files]; pick.value = ""; if (f.length) startFrom(f); } });
       const drop = el("div", { class: "dropzone" },
         el("div", { class: "desktop-only", text: "Drop photos here to start one new listing per photo" }),
         el("div", { class: "pocket-only", text: "Pick photos: each one starts a new listing" }),
-        el("div", { style: { margin: "6px 0" } },
-          el("button", { class: "btn", text: "Choose photos...", onclick: () => pick.click() }), pick),
+        el("div", { class: "row choose" },
+          el("button", { class: "btn", text: "Choose photos...", onclick: () => pick.click() }), pick,
+          el("button", { class: "btn", text: "From Library...", onclick: fromLibrary })),
         el("div", { class: "hint", text: "(the photo's file name becomes the title; you can change it)" }));
       dropTarget(drop, startFrom);
       const cards = st.items.map((it, idx) => itemCard(it, idx));
@@ -138,17 +143,30 @@
       sec.addEventListener("change", () => (it.section = sec.value));
       const file = el("input", { type: "file", accept: "image/*", multiple: true, class: "hidden",
         onchange: () => { addPhotos(it, [...file.files]); file.value = ""; } });
-      const thumbs = el("div", { class: "thumbs" }, ...it.photos.map((p, i) => el("div", { class: "thumb" },
-        p.url ? el("img", { src: p.url, alt: p.name }) : el("div", { class: "sunken", style: { width: "64px", height: "64px" } }),
-        el("div", { text: i === 0 ? "Main photo" : `Photo ${i + 1}` }),
-        p.uploading ? el("div", { class: "hint", text: "uploading..." }) : el("div", { class: "row" },
-          el("button", { class: "btn small", text: "◀", disabled: i === 0, "aria-label": "Move left", onclick: () => { it.photos.splice(i - 1, 0, it.photos.splice(i, 1)[0]); render(); } }),
-          el("button", { class: "btn small", text: "✕", "aria-label": "Remove photo", onclick: () => { it.photos.splice(i, 1); render(); } }),
-          el("button", { class: "btn small", text: "▶", disabled: i === it.photos.length - 1, "aria-label": "Move right", onclick: () => { it.photos.splice(i + 1, 0, it.photos.splice(i, 1)[0]); render(); } })))));
+      const fromLibrary = async () => {
+        if (it.photos.length >= 20) return LOS.msgBox({ icon: "warn", text: "A listing can have at most 20 photos." });
+        const chosen = await LOS.pickFromLibrary({ max: 20 - it.photos.length,
+          hint: "Photos are added in the order you choose them. A listing's first photo is its main one." });
+        if (chosen.length) addPhotos(it, chosen);
+      };
+      const thumbs = el("div", { class: "thumbs" });
+      const total = el("span", { class: "hint" });
+      // only the photos are redrawn when one arrives, so it can't interrupt typing
+      const draw = it.drawPhotos = () => {
+        total.textContent = `${it.photos.length}/20 photos`;
+        thumbs.replaceChildren(...it.photos.map((p, i) => el("div", { class: "thumb" },
+          p.url ? el("img", { src: p.url, alt: p.name }) : el("div", { class: "sunken", style: { width: "64px", height: "64px" } }),
+          el("div", { text: i === 0 ? "Main photo" : `Photo ${i + 1}` }),
+          p.uploading ? el("div", { class: "hint", text: p.waiting ? "getting it ready..." : "uploading..." }) : el("div", { class: "row" },
+            el("button", { class: "btn small", text: "◀", disabled: i === 0, "aria-label": "Move left", onclick: () => { it.photos.splice(i - 1, 0, it.photos.splice(i, 1)[0]); draw(); } }),
+            el("button", { class: "btn small", text: "✕", "aria-label": "Remove photo", onclick: () => { it.photos.splice(i, 1); draw(); } }),
+            el("button", { class: "btn small", text: "▶", disabled: i === it.photos.length - 1, "aria-label": "Move right", onclick: () => { it.photos.splice(i + 1, 0, it.photos.splice(i, 1)[0]); draw(); } })))));
+      };
+      draw();
       const photoArea = el("div", { class: "dropzone", style: { textAlign: "left" } }, thumbs,
         el("div", { class: "row", style: { marginTop: "4px" } },
           el("button", { class: "btn small", text: "Add photos...", onclick: () => file.click() }), file,
-          el("span", { class: "hint", text: `${it.photos.length}/20 photos` }),
+          el("button", { class: "btn small", text: "From Library...", onclick: fromLibrary }), total,
           el("span", { class: "hint desktop-only", text: "· or drop photos here" })));
       dropTarget(photoArea, (files) => addPhotos(it, files));
       return el("div", { class: "item-card" },
@@ -172,28 +190,40 @@
       });
     }
 
+    const readFile = (f) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = () => reject(new Error(`${f.name} couldn't be read. Try adding it again.`));
+      reader.readAsDataURL(f);
+    });
+
+    /** files: from this device, or chosen with LOS.pickFromLibrary (those are fetched by get()). */
+    let turn = Promise.resolve();
     function addPhotos(it, files) {
+      const redraw = () => { if (st.step === 2 && it.drawPhotos) it.drawPhotos(); };
       for (const f of files) {
         if (it.photos.length >= 20) { LOS.msgBox({ icon: "warn", text: "A listing can have at most 20 photos." }); break; }
-        const p = { name: f.name, url: URL.createObjectURL(f), uploading: true, path: null };
+        const p = { name: f.name, url: f.get ? f.preview : URL.createObjectURL(f), uploading: true, waiting: !!f.get, path: null };
         it.photos.push(p);
         st.uploads++;
-        const reader = new FileReader();
-        reader.onload = async () => {
+        const upload = async () => {
           try {
-            const res = await LOS.api("/api/upload", { name: f.name, data: String(reader.result).split(",")[1] });
-            p.path = res.path;
+            const file = f.get ? await f.get() : f;
+            if (p.waiting) { p.waiting = false; redraw(); }
+            p.path = (await LOS.api("/api/upload", { name: file.name, data: await readFile(file) })).path;
           } catch (e) {
             it.photos.splice(it.photos.indexOf(p), 1);
             LOS.error(e, "Photo upload");
           }
           p.uploading = false;
           st.uploads--;
-          if (st.step === 2) render();
+          redraw();
         };
-        reader.readAsDataURL(f);
+        // print files are big: open them one at a time, so a phone doesn't run out of memory
+        if (f.get) turn = turn.then(upload);
+        else upload();
       }
-      if (st.step === 2) render();
+      redraw();
     }
 
     function checkPage() {

@@ -82,6 +82,104 @@
     });
   }
 
+  // ---------------------------------------------------------------- photos for a listing
+  const PHOTO_SHORT = 2000; // pixels on the short side: sharp on Etsy, without giving away the print file
+  const PHOTO_BYTES = 10 * 1024 * 1024;
+  const PHOTO_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp" };
+  const asItIs = (i) => PHOTO_TYPES[i.ext] && i.size <= PHOTO_BYTES && i.width && Math.min(i.width, i.height) <= PHOTO_SHORT;
+  const usable = (i) => i.preview || asItIs(i);
+
+  /** A picture from the Library as a file to put on a listing: a smaller JPEG copy if it's print sized. */
+  async function listingPhoto(item) {
+    const r = await fetch(url(item));
+    if (r.redirected || r.status === 401) { location.href = "/login"; throw new Error("Please log on again."); }
+    if (!r.ok) throw new Error(`${item.name} isn't in the Library any more.`);
+    const blob = await r.blob();
+    if (asItIs(item)) return new File([blob], item.name, { type: PHOTO_TYPES[item.ext] });
+    const src = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const w = img.naturalWidth || PHOTO_SHORT, h = img.naturalHeight || PHOTO_SHORT;
+      const scale = item.ext === "svg" ? PHOTO_SHORT / Math.min(w, h) : Math.min(1, PHOTO_SHORT / Math.min(w, h));
+      const canvas = el("canvas", { width: Math.round(w * scale), height: Math.round(h * scale) });
+      const g = canvas.getContext("2d");
+      g.fillStyle = "#fff"; // a JPEG can't be see-through
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.imageSmoothingQuality = "high";
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const out = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.92));
+      if (!out) throw new Error("no picture");
+      return new File([out], item.name.slice(0, -item.ext.length - 1) + ".jpg", { type: "image/jpeg" });
+    } catch (e) {
+      throw new Error(`This browser can't open ${item.name}. Add a JPG or PNG copy of it to the Library and use that.`);
+    } finally { URL.revokeObjectURL(src); }
+  }
+
+  /** Choose pictures from the Library. Gives [{ name, preview, get }] in the order they were ticked. */
+  LOS.pickFromLibrary = async function ({ max = Infinity, hint = "" } = {}) {
+    let items;
+    try { items = (await LOS.api("/api/library")).items.filter((i) => i.kind === "picture"); }
+    catch (e) { LOS.error(e, "Library"); return []; }
+    return new Promise((resolve) => {
+      const picked = new Map();
+      const find = el("input", { type: "search", placeholder: "Find by name", "aria-label": "Find by name", oninput: draw });
+      const grid = el("div", { class: "libgrid" });
+      const count = el("span", { class: "hint grow" });
+      const use = el("button", { class: "btn default", onclick: () => {
+        w.result = [...picked.values()].map((i) => ({ name: i.name, preview: i.preview ? url(i, "preview") : url(i), get: () => listingPhoto(i) }));
+        w.close(true);
+      } });
+      const w = LOS.WM.open({ title: "Choose from Library", icon: "library", modal: true, width: 640, resizable: false,
+        body: el("div", { class: "lib-pick" }, hint ? el("div", { class: "hint", text: hint }) : null,
+          items.length ? find : null, grid,
+          el("div", { class: "buttons" }, count, el("button", { class: "btn", text: "Cancel", onclick: () => w.close(true) }), use)) });
+
+      function summary() {
+        use.disabled = !picked.size;
+        use.textContent = picked.size ? `Use ${plural(picked.size, "picture")}` : "Use pictures";
+        count.textContent = max < Infinity ? `${picked.size} of ${max} chosen` : `${picked.size} chosen`;
+      }
+      function tile(item) {
+        const ok = usable(item);
+        const order = el("span", { class: "order" });
+        const t = el("button", { class: "open", title: item.name, disabled: !ok, "aria-pressed": "false", onclick: () => {
+          if (picked.has(item.id)) picked.delete(item.id);
+          else if (picked.size >= max) return LOS.msgBox({ icon: "info", text: "A listing can have at most 20 photos." });
+          else picked.set(item.id, item);
+          mark();
+        } },
+          el("div", { class: "libpic" + (ok ? "" : " plain") }, ok
+            ? el("img", { src: item.preview ? url(item, "preview") : url(item), alt: "", loading: "lazy" }) : iconEl("frame")),
+          el("div", { class: "name", text: item.name }),
+          el("div", { class: "meta", text: ok ? (item.width ? `${item.width} x ${item.height}` : size(item.size)) : "Needs a JPG or PNG copy" }));
+        return el("div", { class: "libtile", "data-id": item.id }, order, t);
+      }
+      function mark() {
+        const ids = [...picked.keys()];
+        for (const t of grid.querySelectorAll(".libtile")) {
+          const n = ids.indexOf(t.dataset.id);
+          t.classList.toggle("sel", n >= 0);
+          t.querySelector(".order").textContent = n >= 0 ? n + 1 : "";
+          t.querySelector(".open").setAttribute("aria-pressed", String(n >= 0));
+        }
+        summary();
+      }
+      function draw() {
+        const now = items.filter((i) => i.name.toLowerCase().includes(find.value.trim().toLowerCase()));
+        grid.replaceChildren(...(now.length ? now.map(tile) : [el("div", { class: "empty" }, items.length ? "Nothing matches. Try a different name."
+          : el("div", {}, el("b", { text: "There are no pictures in your Library yet." }), el("br"),
+            "Add some there, then come back. What you've typed here will be kept.", el("br"), el("br"),
+            el("button", { class: "btn", text: "Open Library", onclick: () => { w.close(true); LOS.open("library"); } })))]));
+        mark();
+      }
+      w.result = [];
+      w.resolve = resolve;
+      draw();
+    });
+  };
+
   // ---------------------------------------------------------------- the window
   function openLibrary() {
     if (LOS.WM.get("library")) return LOS.WM.get("library").restore();

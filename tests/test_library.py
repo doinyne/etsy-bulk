@@ -1,4 +1,5 @@
 """The Library: files go in and come out unchanged, and stay private."""
+import base64
 import http.client
 import json
 import os
@@ -178,3 +179,17 @@ def test_on_a_server_only_people_logged_on_can_see_files(hosted, monkeypatch):  
     monkeypatch.setattr(library, "HOSTED_LIMIT", 12)
     with pytest.raises(library.TooBig, match="full"):
         app.library.check("b.txt", 5)
+
+
+def test_a_library_picture_can_be_a_new_listings_photo(web):  # noqa: F811
+    web.run_job("/api/refresh", {})
+    picture = png(40, 60)
+    item = add(web, "Fox.png", picture)
+    data = raw(web, "GET", f"/library/{item['id']}/file")[2]  # what the browser does when it's chosen
+    path = web.post("/api/upload", {"name": item["name"], "data": base64.b64encode(data).decode()})["path"]
+    new = {"template_listing_id": web.shop.ids("leopard"), "title": "Fox Print", "description": "A fox.",
+           "tags": ["fox"], "section": "", "images": [path]}
+    [made] = web.run_job("/api/create", {"items": [new]})["result"]["created"]
+    [photo] = web.shop.fake.images[int(made["listing_id"])]
+    assert (photo["filename"], photo["size"]) == ("Fox.png", len(picture))
+    assert names(web) == ["Fox.png"]  # still in the Library
