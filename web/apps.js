@@ -81,6 +81,8 @@
       status: [LOS.isPocket() ? "Tap an icon to open it." : "Double-click an icon to open it."] });
   }
   LOS.openConnection = openConnection;
+  // a new tab, so reading it doesn't close LeopardOS or lose what's been typed
+  const PRIVACY_LINK = "<a href='/privacy' target='_blank' rel='noopener'>Privacy policy</a>";
   let connectionDraw = null;
   LOS.on("state", (st) => { if (connectionDraw && LOS.WM.get("connection")) connectionDraw(st); });
 
@@ -97,12 +99,14 @@
         el("span"), el("div", {}, el("button", { class: "btn", text: "Save keys", onclick: saveKeys }))));
     const signBtn = el("button", { class: "btn default", text: "Sign in to Etsy", onclick: signIn });
     const dlBtn = el("button", { class: "btn", text: "Download my shop", onclick: () => LOS.downloadShop() });
+    const privacy = el("div", { class: "hint", style: { marginTop: "8px" }, html:
+      `By connecting, LeopardOS will store a copy of your shop's listings ${LOS.state?.hosted ? "on its server" : "on this computer"}. ${PRIVACY_LINK}` });
     const body = el("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
       el("fieldset", {}, el("legend", { text: "Status" }), info),
       keysBox,
       el("fieldset", {}, el("legend", { text: "2. Sign in, then download your shop" }),
         el("div", { class: "hint", style: { marginBottom: "6px" }, text: "Signing in opens Etsy in your browser. Click Allow access there, then come back to this window." }),
-        el("div", { class: "row" }, signBtn, dlBtn)));
+        el("div", { class: "row" }, signBtn, dlBtn), privacy));
     const w = LOS.WM.open({ id: "connection", title: "Etsy Connection", icon: "key", width: 560, body, resizable: false });
 
     function draw(st) {
@@ -256,7 +260,8 @@
     html: `<p style='font-size:1.4em;margin:0 0 6px'><b>Leopard<span style='color:#c8860a'>OS</span> ${LOS.version()}</b></p>` +
       "<p>Bulk Listing Edition, made for TheLeopardsPrints.</p>" +
       `<p>Listings available: ${LOS.h(LOS.state?.listing_count ?? 0)}<br>Mode: ${LOS.state?.demo ? "practice (pretend shop)" : "your real Etsy shop"}</p>` +
-      "<p class='hint'>Edits are saved on this computer and only sent to Etsy when you say so.</p>" }) });
+      `<p class='hint'>Edits are saved ${LOS.state?.hosted ? "on the LeopardOS server" : "on this computer"} and only sent to Etsy when you say so.</p>` +
+      `<p>${PRIVACY_LINK}</p>` }) });
 
   // ---------------------------------------------------------------- Shut Down
   LOS.register("shutdown", { title: "Shut Down", icon: "shutdown", open: async () => {
