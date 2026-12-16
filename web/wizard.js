@@ -1,4 +1,4 @@
-/* Add Listings Wizard: new draft listings copied from a template listing. */
+/* Add Listings Wizard: new draft listings, written from scratch (scratch.js) or copied from a template listing. */
 (function () {
   "use strict";
   const { el, iconEl, plural, money } = LOS;
@@ -8,7 +8,7 @@
 
   function openWizard() {
     if (LOS.WM.get("wizard")) return LOS.WM.get("wizard").restore();
-    const st = { step: 0, template: null, items: [newItem()], uploads: 0, check: null };
+    const st = { step: 0, scratch: false, one: LOS.newScratch(), template: null, items: [newItem()], uploads: 0, check: null };
     const art = el("div", { class: "art", html: icon("logo") });
     const page = el("div", { class: "page" });
     const back = el("button", { class: "btn", text: "< Back", onclick: () => go(st.step - 1) });
@@ -17,14 +17,15 @@
     const body = el("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } },
       el("div", { class: "wizard" }, art, page), el("hr"),
       el("div", { class: "buttons", style: { marginTop: "0" } }, back, next, cancel));
-    const w = LOS.WM.open({ id: "wizard", title: "Add Listings Wizard", icon: "add", width: 780, height: 600, body,
-      onClose: async () => st.step >= 4 || (!st.template && !dirty()) ||
-        LOS.confirm("Close the wizard? The new listings you've typed in so far will be lost.", { ok: "Close", icon: "question" }) });
+    const w = LOS.WM.open({ id: "wizard", title: "Add Listings Wizard", icon: "add", width: 860, height: 690, body,
+      onClose: async () => st.step >= 4 || (!dirty() && (st.scratch || !st.template)) ||
+        LOS.confirm("Close the wizard? What you've typed in so far will be lost.", { ok: "Close", icon: "question" }) });
 
     function newItem(extra) { return Object.assign({ title: "", description: "", tags: [], section: "", photos: [] }, extra || {}); }
-    const dirty = () => st.items.some((i) => i.title || i.description || i.photos.length);
+    const dirty = () => (st.scratch ? [st.one] : st.items).some((i) => i.title || i.description || i.photos.length);
 
     async function go(step) {
+      if (st.scratch) return goScratch(step);
       if (step === 2 && !st.template) return LOS.msgBox({ icon: "info", text: "Choose a template listing first." });
       if (step === 3) {
         if (st.uploads) return LOS.msgBox({ icon: "info", text: "Please wait: photos are still uploading." });
@@ -37,6 +38,26 @@
       render();
     }
 
+    /** From scratch there's no template to choose, so step 1 is skipped. */
+    async function goScratch(step) {
+      if (step === 1) step = 0;
+      if (step === 3) {
+        if (st.uploads) return LOS.msgBox({ icon: "info", text: "Please wait: photos are still uploading." });
+        next.disabled = true;
+        try { st.one.problems = (await LOS.api("/api/check-scratch", { item: LOS.scratchItem(st.one) })).problems; }
+        catch (e) { next.disabled = false; return LOS.error(e); }
+        if (st.one.problems.length) step = 2;
+      }
+      if (step === 4) return create();
+      st.step = step;
+      render();
+      page.scrollTop = 0;
+    }
+    function begin(scratch) {
+      st.scratch = scratch;
+      go(scratch ? 2 : 1);
+    }
+
     function payload() {
       return st.items.map((i) => ({ template_listing_id: st.template.listing_id, title: i.title.trim(),
         description: i.description, tags: i.tags, section: i.section, images: i.photos.map((p) => p.path) }));
@@ -44,20 +65,26 @@
 
     function render() {
       back.disabled = st.step === 0 || st.step >= 4;
-      next.textContent = st.step === 3 ? "Create drafts" : st.step >= 4 ? "Finish" : "Next >";
-      next.disabled = (st.step === 1 && !st.template) || (st.step === 3 && (!st.check || st.check.problems.length > 0));
-      page.replaceChildren(...[welcome, chooseTemplate, editItems, checkPage][st.step]());
+      next.classList.toggle("hidden", st.step === 0); // you go on by picking one of the two ways
+      back.classList.toggle("hidden", st.step === 0);
+      next.textContent = st.step === 3 ? (st.scratch ? "Create draft" : "Create drafts") : st.step >= 4 ? "Finish" : "Next >";
+      next.disabled = (st.step === 1 && !st.template) || (st.step === 3 && !st.scratch && (!st.check || st.check.problems.length > 0));
+      page.replaceChildren(...(st.scratch && st.step ? { 2: scratchPage, 3: checkScratch }[st.step] : [welcome, chooseTemplate, editItems, checkPage][st.step])());
+      art.classList.toggle("hidden", st.step === 2 || (st.scratch && st.step === 3)); // forms get the whole width
+      page.classList.toggle("roomy", st.step === 2 || (st.scratch && st.step === 3));
       const f = page.querySelector("[autofocus]");
       if (f) f.focus();
     }
 
     function welcome() {
       return [
-        el("h2", { text: "Welcome to the Add Listings Wizard" }),
-        el("p", { text: "This wizard makes new listings for your shop, quickly." }),
-        el("p", { text: "You pick one of your existing listings as a template. Each new listing copies its sizes, prices, shipping, processing time and print partner. You add the title, description, tags and photos." }),
+        el("h2", { text: "How do you want to start?" }),
+        el("div", { class: "ways" },
+          el("button", { class: "btn way", onclick: () => begin(true) }, iconEl("add"), el("span", {}, el("b", { text: "Start from scratch" }),
+            el("span", { text: "Make one new listing. You add the photos, words, sizes and prices yourself." }))),
+          el("button", { class: "btn way", onclick: () => begin(false) }, iconEl("frame"), el("span", {}, el("b", { text: "Copy one of my listings" }),
+            el("span", { text: "Best for several similar prints. Each new one copies its sizes, prices, delivery and print partner." })))),
         el("div", { class: "note", text: "New listings are created as drafts, so they cost nothing until you publish them. Etsy wants a person to check each listing before it goes live, so you publish them yourself afterwards." }),
-        el("p", { text: "Click Next to continue." }),
       ];
     }
 
@@ -141,6 +168,20 @@
       const sec = el("select", {}, el("option", { value: "", text: "(same as the template)" }), ...LOS.data.sections.map((s) => el("option", { value: s, text: s })));
       sec.value = it.section;
       sec.addEventListener("change", () => (it.section = sec.value));
+      const photoArea = photoBox(it);
+      return el("div", { class: "item-card" },
+        el("div", { class: "row" }, el("b", { text: `New listing ${idx + 1}` }), el("span", { class: "grow" }),
+          st.items.length > 1 ? el("button", { class: "btn small", text: "Remove", onclick: () => { st.items.splice(idx, 1); render(); } }) : null),
+        el("div", { class: "form" },
+          el("label", { text: "Title:" }), el("div", { class: "row" }, el("div", { class: "grow" }, title), count),
+          el("label", { class: "top", text: "Description:" }), desc,
+          el("label", { text: "Tags:" }), tags,
+          el("label", { text: "Section:" }), el("div", {}, sec),
+          el("label", { class: "top", text: "Photos:" }), photoArea));
+    }
+
+    /** A listing's photos: add, reorder and remove. */
+    function photoBox(it) {
       const file = el("input", { type: "file", accept: "image/*", multiple: true, class: "hidden",
         onchange: () => { addPhotos(it, [...file.files]); file.value = ""; } });
       const fromLibrary = async () => {
@@ -163,21 +204,13 @@
             el("button", { class: "btn small", text: "▶", disabled: i === it.photos.length - 1, "aria-label": "Move right", onclick: () => { it.photos.splice(i + 1, 0, it.photos.splice(i, 1)[0]); draw(); } })))));
       };
       draw();
-      const photoArea = el("div", { class: "dropzone", style: { textAlign: "left" } }, thumbs,
+      const area = el("div", { class: "dropzone", style: { textAlign: "left" } }, thumbs,
         el("div", { class: "row", style: { marginTop: "4px" } },
           el("button", { class: "btn small", text: "Add photos...", onclick: () => file.click() }), file,
           el("button", { class: "btn small", text: "From Library...", onclick: fromLibrary }), total,
           el("span", { class: "hint desktop-only", text: "· or drop photos here" })));
-      dropTarget(photoArea, (files) => addPhotos(it, files));
-      return el("div", { class: "item-card" },
-        el("div", { class: "row" }, el("b", { text: `New listing ${idx + 1}` }), el("span", { class: "grow" }),
-          st.items.length > 1 ? el("button", { class: "btn small", text: "Remove", onclick: () => { st.items.splice(idx, 1); render(); } }) : null),
-        el("div", { class: "form" },
-          el("label", { text: "Title:" }), el("div", { class: "row" }, el("div", { class: "grow" }, title), count),
-          el("label", { class: "top", text: "Description:" }), desc,
-          el("label", { text: "Tags:" }), tags,
-          el("label", { text: "Section:" }), el("div", {}, sec),
-          el("label", { class: "top", text: "Photos:" }), photoArea));
+      dropTarget(area, (files) => addPhotos(it, files));
+      return area;
     }
 
     function dropTarget(node, onFiles) {
@@ -226,6 +259,16 @@
       redraw();
     }
 
+    function scratchPage() { return LOS.scratchPage(st.one, photoBox(st.one)); }
+    function checkScratch() {
+      const one = st.one, download = one.type === "download";
+      return [el("h2", { text: "Check your new listing" }),
+        el("div", { class: "note", text: "This is roughly what buyers will see. Click Create draft to make it on Etsy. It'll be a draft, so nothing is published or charged." }),
+        LOS.listingPreview({ title: one.title.trim(), description: one.description.trim(), type: one.type, shop: LOS.state && LOS.state.shop_name,
+          photos: one.photos.map((p) => ({ small: p.url, big: p.url })),
+          sizes: (download ? one.sizes.slice(0, 1) : one.sizes).map((s) => ({ name: download ? "" : s.name.trim(), price: s.price.replace(/[£,]/g, ""), quantity: s.quantity })) })];
+    }
+
     function checkPage() {
       const c = st.check;
       const out = [el("h2", { text: "Check your new listings" })];
@@ -243,10 +286,14 @@
     }
 
     async function create() {
-      const job = await LOS.runJob("/api/create", { items: payload() }, { title: "Creating drafts", verb: "Creating your new draft listings on Etsy...",
+      const job = await LOS.runJob(...(st.scratch ? ["/api/create-scratch", { item: LOS.scratchItem(st.one) }] : ["/api/create", { items: payload() }]), { title: "Creating drafts", verb: "Creating your new draft listings on Etsy...",
         describe: (job) => el("div", { class: "note", text: `Created ${plural(job.result?.created?.length ?? 0, "draft")}` +
           (job.result?.failed ? `, ${job.result.failed} failed (see Details).` : ".") }) });
       if (!job || job.status !== "done") return;
+      if (st.scratch) {
+        if (!job.result.created.length) return; // the job's window said why: stay here, so nothing typed is lost
+        LOS.rememberScratch(st.one);
+      }
       st.step = 4;
       const created = job.result.created || [];
       back.disabled = true;
@@ -260,7 +307,9 @@
           el("span", { class: "grow", text: "• " + c.title }),
           el("button", { class: "btn small", text: "Open", onclick: () => LOS.loadListings().then(() => LOS.openListing(c.listing_id)) })))),
         el("div", { class: "note", text: "Next: check each draft, then publish it. In My Shop, open a draft and set its Status to Live (Etsy charges its listing fee), or publish from Etsy's Shop Manager." }),
-        el("div", {}, el("button", { class: "btn", text: "Show my drafts in My Shop", onclick: () => { w.close(true); LOS.open("shop", { status: "draft" }); } })));
+        el("div", { class: "row" }, st.scratch ? el("button", { class: "btn", text: "Make another like this", title: "Keeps everything but the title and photos",
+          onclick: () => { st.one = LOS.newScratch(st.one); cancel.disabled = false; goScratch(2); } }) : null,
+        el("button", { class: "btn", text: "Show my drafts in My Shop", onclick: () => { w.close(true); LOS.open("shop", { status: "draft" }); } })));
     }
 
     render();

@@ -215,6 +215,7 @@
     shop: ["My Shop", [
       "Every listing is a row. Click a row to select it; Ctrl+click (Cmd+click on a Mac) or Shift+click to select several; use the tick boxes too.",
       "Double-click a listing (or press Enter) to open it and change its title, description, tags, section, prices and stock.",
+      "In an open listing, the Preview tab shows its photos.",
       "Press F2 to rename a listing's title right in the list.",
       "A red ✎ means the listing has changes you haven't sent yet. A yellow ⚠ means something needs fixing before Etsy will accept it."]],
     bulk: ["Changing many listings at once", [
@@ -225,7 +226,10 @@
       "Problems (for example a title that's too long) are listed at the top with a Fix button. They're skipped until fixed.",
       "If a listing was changed on Etsy after your download, it's skipped so the newer change isn't overwritten. Download your shop again and redo it."]],
     add: ["Adding listings", [
-      "Open Add Listings. Pick an existing listing as a template: the new listings copy its sizes, prices, shipping and print partner.",
+      "Open Add Listings and choose how to start.",
+      "Start from scratch: add photos, a title, a description, tags, sizes and prices on one page. Delivery, category and the other shop details are filled in from your shop, and your choices are remembered for next time.",
+      "Copy one of my listings: best for several similar prints. Pick a listing, and the new ones copy its sizes, prices, delivery and print partner.",
+      "Delivery profiles, processing times and print partners have to be set up on Etsy first.",
       "Drop in photos (one new listing per photo), add titles, descriptions and tags, then create them. They're made as drafts, which cost nothing until you publish them.",
       "To use pictures you keep in the Library, press From Library. If one is print sized, the listing gets a smaller copy (2000 pixels on its short side); the original stays as it is in the Library."]],
     library: ["Library", [

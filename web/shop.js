@@ -389,11 +389,10 @@
     const desc = el("textarea", { rows: 9, text: draft.description });
     const tags = tagBox(draft.tags, { max: TAGS_MAX, len: TAG_LEN, label: "tags" });
     const materials = tagBox(draft.materials, { label: "materials" });
-    const feeNote = el("div", { class: "note warn hidden", text: "Making this listing live charges Etsy's listing fee." });
+    const feeNote = el("div", { class: "note warn hidden", style: { marginTop: "10px" }, text: "Making this listing live charges Etsy's listing fee." });
     const general = el("div", { class: "form" },
       el("label", { text: "Title:" }), el("div", { class: "row" }, el("div", { class: "grow" }, title), titleCount),
-      el("label", { text: "Status:" }), el("div", { class: "row" }, status),
-      el("span"), el("div", {}, feeNote),
+      el("label", { text: "Status:" }), el("div", {}, el("div", { class: "row" }, status), feeNote),
       el("label", { text: "Section:" }), el("div", { class: "row" }, section),
       el("label", { class: "top", text: "Tags:" }), tags.el,
       el("label", { class: "top", text: "Materials:" }), materials.el,
@@ -412,12 +411,12 @@
       return { v, price, qty, sku, on, err };
     });
     const sizes = el("div", {},
-      el("table", { class: "grid-table" },
+      el("table", { class: "grid-table new-sizes own-sizes" },
         el("thead", {}, el("tr", {}, ...["Size / option", "Price (£)", "Quantity", "SKU", "On"].map((t) => el("th", { text: t })))),
         el("tbody", {}, ...sizeRows.map((r) => el("tr", {},
-          el("td", { class: "lbl", text: r.v.variation || "(one size)" }),
-          el("td", { style: { width: "90px" } }, r.price), el("td", { style: { width: "80px" } }, r.qty),
-          el("td", {}, r.sku), el("td", { style: { width: "34px", textAlign: "center" } }, r.on))))),
+          el("td", { class: "lbl size", text: r.v.variation || "(one size)" }),
+          el("td", { class: "num", "data-label": "Price (£)" }, r.price), el("td", { class: "num", "data-label": "Quantity" }, r.qty),
+          el("td", { class: "sku", "data-label": "SKU" }, r.sku), el("td", { class: "x on" }, r.on))))),
       el("div", { class: "err", id: "size-errors" }),
       el("p", { class: "hint", text: "To add or remove sizes, do it on Etsy, then download your shop again. Price must be at least £0.20; quantity 0 to 999." }));
 
@@ -430,12 +429,21 @@
       el("label", { text: "On Etsy:" }), l.url ? el("a", { href: l.url, target: "_blank", rel: "noopener", text: "Open the listing on Etsy" }) : el("span", { text: "-" }),
       l.problems.length ? el("div", { class: "full note bad" }, el("b", { text: "Problems: " }), l.problems.join("; ")) : null);
 
-    const panels = { General: general, "Sizes & prices": sizes, Details: details };
+    // Preview tab: just the photos, fetched from Etsy the first time it's opened
+    let photos = null;
+    const preview = () => {
+      photos = photos || LOS.api("/api/photos?id=" + l.listing_id).then((r) => r.photos);
+      photos.catch(() => (photos = null)); // try again next time
+      return LOS.listingPhotos(photos, l.type);
+    };
+
+    const panels = { General: general, "Sizes & prices": sizes, Preview: preview, Details: details };
     const tabBar = el("div", { class: "tabs", role: "tablist" });
     const panel = el("div", { class: "tabpanel" });
     const show = (name) => {
       tabBar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.textContent === name));
-      panel.replaceChildren(panels[name]);
+      panel.replaceChildren(typeof panels[name] === "function" ? panels[name]() : panels[name]);
+      panel.scrollTop = 0;
     };
     Object.keys(panels).forEach((n) => tabBar.append(el("button", { role: "tab", text: n, onclick: () => show(n) })));
     show("General");
@@ -453,7 +461,7 @@
       el("div", { class: "buttons" }, el("span", { class: "left" }, discardBtn), okBtn,
         el("button", { class: "btn", text: "Cancel", onclick: () => w.close(true) }), applyBtn));
     const w = LOS.WM.open({ id, title: `${l.title.slice(0, 48)} - Properties`, icon: l.type === "download" ? "floppy" : "frame",
-      width: 640, height: 640, body, onClose: () => confirmLose() });
+      width: 700, height: 690, body, onClose: () => confirmLose() });
 
     function validate() {
       const t = title.value.trim();
@@ -533,6 +541,7 @@
   }
 
   /** A box of removable chips, e.g. for tags. */
+  LOS.tagBox = tagBox;
   function tagBox(values, { max, len, label }) {
     let items = [...values];
     const input = el("input", { type: "text", placeholder: `Add ${label}: type and press Enter`, "aria-label": "Add " + label });
