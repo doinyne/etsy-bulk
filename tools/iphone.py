@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Play with LeopardOS on a simulated iPhone (a Mac with Xcode installed).
+Play with BatchwiseLab on a simulated iPhone (a Mac with Xcode installed).
 
     python tools/iphone.py                       # the pretend shop on an iPhone 18 Pro
     python tools/iphone.py --device "iPhone 17"  # pick another simulated iPhone
     python tools/iphone.py --list                # see which iPhones you have
     python tools/iphone.py --real                # your real Etsy shop instead
 
-It starts LeopardOS on this Mac, starts the iPhone Simulator, and opens LeopardOS in
+It starts BatchwiseLab on this Mac, starts the iPhone Simulator, and opens BatchwiseLab in
 the simulated iPhone's Safari. The simulated iPhone shares this Mac's network, so it
-can reach LeopardOS at localhost. Tip: in Safari, Share > Add to Home Screen gives
-LeopardOS its own icon and opens it full screen, like an app.
+can reach BatchwiseLab at localhost. Tip: in Safari, Share > Add to Home Screen gives
+BatchwiseLab its own icon and opens it full screen, like an app.
 
-Press Ctrl+C here to stop LeopardOS. The Simulator stays open.
+Press Ctrl+C here to stop BatchwiseLab. The Simulator stays open.
 """
 import argparse
 import json
@@ -85,10 +85,10 @@ def wait_for(port, seconds=15):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Open LeopardOS on a simulated iPhone.")
+    ap = argparse.ArgumentParser(description="Open BatchwiseLab on a simulated iPhone.")
     ap.add_argument("--device", help='which simulated iPhone, e.g. "iPhone 18 Pro"')
     ap.add_argument("--real", action="store_true", help="use your real Etsy shop, not the pretend one")
-    ap.add_argument("--port", type=int, help="port for LeopardOS (default 8095)")
+    ap.add_argument("--port", type=int, help="port for BatchwiseLab (default 8095)")
     ap.add_argument("--list", action="store_true", help="list the simulated iPhones and stop")
     ap.add_argument("--demo-folder", help="keep the pretend shop in this folder (default demo/)")
     args = ap.parse_args()

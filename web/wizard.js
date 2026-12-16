@@ -9,7 +9,7 @@
   function openWizard() {
     if (LOS.WM.get("wizard")) return LOS.WM.get("wizard").restore();
     const st = { step: 0, template: null, items: [newItem()], uploads: 0, check: null };
-    const art = el("div", { class: "art", html: icon("paw") });
+    const art = el("div", { class: "art", html: icon("logo") });
     const page = el("div", { class: "page" });
     const back = el("button", { class: "btn", text: "< Back", onclick: () => go(st.step - 1) });
     const next = el("button", { class: "btn default", text: "Next >", onclick: () => (st.step >= 4 ? w.close(true) : go(st.step + 1)) });

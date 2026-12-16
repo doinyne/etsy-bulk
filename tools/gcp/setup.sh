@@ -15,7 +15,7 @@ apt-get install -y -qq python3-venv caddy >/dev/null
 id leopardos >/dev/null 2>&1 || useradd --system --home-dir /var/lib/leopardos --create-home \
   --shell /usr/sbin/nologin leopardos
 
-echo "Unpacking LeopardOS..."
+echo "Unpacking BatchwiseLab..."
 rm -rf /opt/leopardos/app.new
 mkdir -p /opt/leopardos/app.new
 tar -xzf /tmp/leopardos.tar.gz -C /opt/leopardos/app.new
@@ -28,7 +28,7 @@ rm -f /tmp/leopardos.tar.gz /tmp/leopardos-password.json
 
 cat > /etc/systemd/system/leopardos.service <<EOF
 [Unit]
-Description=LeopardOS (pretend shop)
+Description=BatchwiseLab (pretend shop)
 After=network-online.target
 Wants=network-online.target
 
@@ -73,10 +73,10 @@ systemctl restart leopardos
 systemctl enable --now caddy >/dev/null
 systemctl reload caddy || systemctl restart caddy
 
-echo "Waiting for LeopardOS to answer..."
+echo "Waiting for BatchwiseLab to answer..."
 for _ in $(seq 30); do
   curl -fsS -o /dev/null -H "Host: $HOST" http://127.0.0.1:8095/login && break
   sleep 1
 done
 systemctl --no-pager --lines=5 status leopardos | head -12
-echo "LeopardOS is up at https://$HOST/"
+echo "BatchwiseLab is up at https://$HOST/"

@@ -28,7 +28,9 @@ def test_the_policy_carries_etsys_trademark_notice():
 
 def test_the_policy_page_loads_nothing_from_other_sites():
     page = policy()
-    assert "<script" not in page and "src=" not in page and "<link" not in page
+    assert "<script" not in page
+    loaded = re.findall(r'<(?:link|img)[^>]*(?:href|src)="([^"]+)"', page)
+    assert loaded and all(re.match(r"/[^/]", url) for url in loaded), loaded  # only our own files
 
 
 def test_the_policy_names_every_cookie_and_browser_setting():

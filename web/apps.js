@@ -75,13 +75,13 @@
       el("span", { html: icon(ic), style: { display: "contents" } }), el("span", { text: label }));
     const grid = el("div", { class: "cp-grid" },
       item("key", "Etsy Connection", openConnection), item("display", "Display", openDisplay),
-      item("sound", "Sounds", openSounds), item("paw", "About LeopardOS", () => LOS.open("about")));
+      item("sound", "Sounds", openSounds), item("logo", "About BatchwiseLab", () => LOS.open("about")));
     return LOS.WM.open({ id: "control", title: "Control Panel", icon: "control", width: 470, height: 300,
       body: el("div", { style: { display: "flex", flexDirection: "column", flex: "1" } }, grid),
       status: [LOS.isPocket() ? "Tap an icon to open it." : "Double-click an icon to open it."] });
   }
   LOS.openConnection = openConnection;
-  // a new tab, so reading it doesn't close LeopardOS or lose what's been typed
+  // a new tab, so reading it doesn't close BatchwiseLab or lose what's been typed
   const PRIVACY_LINK = "<a href='/privacy' target='_blank' rel='noopener'>Privacy policy</a>";
   let connectionDraw = null;
   LOS.on("state", (st) => { if (connectionDraw && LOS.WM.get("connection")) connectionDraw(st); });
@@ -100,7 +100,7 @@
     const signBtn = el("button", { class: "btn default", text: "Sign in to Etsy", onclick: signIn });
     const dlBtn = el("button", { class: "btn", text: "Download my shop", onclick: () => LOS.downloadShop() });
     const privacy = el("div", { class: "hint", style: { marginTop: "8px" }, html:
-      `By connecting, LeopardOS will store a copy of your shop's listings ${LOS.state?.hosted ? "on its server" : "on this computer"}. ${PRIVACY_LINK}` });
+      `By connecting, BatchwiseLab will store a copy of your shop's listings ${LOS.state?.hosted ? "on its server" : "on this computer"}. ${PRIVACY_LINK}` });
     const body = el("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
       el("fieldset", {}, el("legend", { text: "Status" }), info),
       keysBox,
@@ -170,8 +170,8 @@
     return LOS.WM.open({ id: "display", title: "Display Properties", icon: "display", width: 420, resizable: false,
       body: el("div", {},
         el("fieldset", {}, el("legend", { text: "Look" }),
-          themeRadio("97", "LeopardOS 97: the classic look"),
-          themeRadio("26", "LeopardOS 26: the 90s, brought up to date"),
+          themeRadio("97", "Classic: the grey 1990s look"),
+          themeRadio("26", "Modern: the 90s, brought up to date"),
           el("label", { class: "row", style: { marginTop: "6px" } }, "Light or dark:", mode)),
         el("fieldset", {}, el("legend", { text: "Wallpaper" }), sw),
         el("fieldset", {}, el("legend", { text: "Comfort" }),
@@ -208,7 +208,7 @@
   // ---------------------------------------------------------------- Help
   const TOPICS = {
     start: ["Getting started", [
-      "LeopardOS works on a copy of your shop. Download your shop (My Shop > File > Download my shop again), make your changes, then send them from Review Changes.",
+      "BatchwiseLab works on a copy of your shop. Download your shop (My Shop > File > Download my shop again), make your changes, then send them from Review Changes.",
       "Nothing goes to Etsy until you click Send in Review Changes, and you always see the changes first.",
       "First time? Open Control Panel > Etsy Connection to add your Etsy app keys and sign in.",
       "The bar at the bottom holds your five everyday programs: My Shop, Review Changes, Add Listings, History and Control Panel. Start has everything else, plus a list of open windows you can switch between or close."]],
@@ -249,49 +249,49 @@
     list.append(el("table", {}, el("tbody", {}, ...Object.entries(TOPICS).map(([k, [t]]) =>
       el("tr", { "data-k": k, tabindex: "0", onclick: () => show(k), onkeydown: (e) => { if (e.key === "Enter") show(k); } },
         el("td", { html: icon("help") + " " + LOS.h(t) }))))));
-    const w = LOS.WM.open({ id: "help", title: "LeopardOS Help", icon: "help", width: 680, height: 440,
+    const w = LOS.WM.open({ id: "help", title: "BatchwiseLab Help", icon: "help", width: 680, height: 440,
       body: el("div", { style: { display: "flex", gap: "6px", flex: "1", minHeight: "0" } }, list, text) });
     w.show = show;
     show(typeof topic === "string" ? topic : "start");
     return w;
   }
 
-  LOS.register("about", { title: "About LeopardOS", icon: "paw", start: true, open: () => LOS.msgBox({ title: "About LeopardOS", icon: "paw",
-    html: `<p style='font-size:1.4em;margin:0 0 6px'><b>Leopard<span style='color:#c8860a'>OS</span> ${LOS.version()}</b></p>` +
-      "<p>Bulk Listing Edition, made for TheLeopardsPrints.</p>" +
+  LOS.register("about", { title: "About BatchwiseLab", icon: "logo", start: true, open: () => LOS.msgBox({ title: "About BatchwiseLab", icon: "logo",
+    html: `<p class='about-name'>${LOS.logoHtml()}</p>` +
+      "<p>Your whole shop, one batch at a time.</p>" +
       `<p>Listings available: ${LOS.h(LOS.state?.listing_count ?? 0)}<br>Mode: ${LOS.state?.demo ? "practice (pretend shop)" : "your real Etsy shop"}</p>` +
-      `<p class='hint'>Edits are saved ${LOS.state?.hosted ? "on the LeopardOS server" : "on this computer"} and only sent to Etsy when you say so.</p>` +
+      `<p class='hint'>Edits are saved ${LOS.state?.hosted ? "on the BatchwiseLab server" : "on this computer"} and only sent to Etsy when you say so.</p>` +
       `<p>${PRIVACY_LINK}</p>` }) });
 
   // ---------------------------------------------------------------- Shut Down
   LOS.register("shutdown", { title: "Shut Down", icon: "shutdown", open: async () => {
     const r1 = el("input", { type: "radio", name: "sd", checked: true });
     const r2 = el("input", { type: "radio", name: "sd" });
-    const ans = await LOS.msgBox({ title: "Shut Down LeopardOS", icon: "shutdown", buttons: ["OK", "Cancel"], cancel: "Cancel",
+    const ans = await LOS.msgBox({ title: "Shut Down BatchwiseLab", icon: "shutdown", buttons: ["OK", "Cancel"], cancel: "Cancel",
       body: el("div", {}, el("p", { text: "What do you want to do?" }),
-        el("div", {}, el("label", {}, r1, "Shut down LeopardOS")), el("div", { style: { marginTop: "4px" } }, el("label", {}, r2, "Restart LeopardOS")),
+        el("div", {}, el("label", {}, r1, "Shut down BatchwiseLab")), el("div", { style: { marginTop: "4px" } }, el("label", {}, r2, "Restart BatchwiseLab")),
         LOS.state?.pending_listings ? el("p", { class: "hint", text: "Your unsent changes are kept. They'll be waiting next time." }) : null) });
     if (ans !== "OK") return;
     if (r2.checked) { sessionStorage.removeItem("leopardos-booted"); return location.reload(); }
     LOS.sound("bye");
     try { await LOS.api("/api/quit", {}); } catch (e) { /* already gone */ }
     document.body.replaceChildren(el("div", { id: "goodbye" },
-      el("p", { html: "LeopardOS has shut down.<br>It's now safe to close this browser tab." })));
+      el("p", { html: "BatchwiseLab has shut down.<br>It's now safe to close this browser tab." })));
   } });
 
   // ---------------------------------------------------------------- start-up
   LOS.on("ready", async (st) => {
-    if (!st) return LOS.error(new Error("LeopardOS couldn't start its helper program."));
+    if (!st) return LOS.error(new Error("BatchwiseLab couldn't start its helper program."));
     if (!st.configured || !st.signed_in) {
       openConnection();
-      LOS.msgBox({ title: "Welcome to LeopardOS", icon: "paw",
-        text: "Welcome! To get started, connect LeopardOS to your Etsy shop: add your Etsy app keys, then sign in." });
+      LOS.msgBox({ title: "Welcome to BatchwiseLab", icon: "logo",
+        text: "Welcome! To get started, connect BatchwiseLab to your Etsy shop: add your Etsy app keys, then sign in." });
       return;
     }
     if (!st.exported_at) {
-      const ans = await LOS.msgBox({ title: "Welcome to LeopardOS", icon: "paw",
+      const ans = await LOS.msgBox({ title: "Welcome to BatchwiseLab", icon: "logo",
         text: (st.demo ? "You're in practice mode, with a pretend shop of 447 listings. Nothing you do here touches the real Etsy.\n\n" : "") +
-          "First, download your shop so LeopardOS has a copy to work on. It takes about 2 minutes.",
+          "First, download your shop so BatchwiseLab has a copy to work on. It takes about 2 minutes.",
         buttons: ["Download my shop", "Later"] });
       if (ans === "Download my shop") await LOS.downloadShop();
     }

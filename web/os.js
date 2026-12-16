@@ -1,4 +1,4 @@
-/* LeopardOS core (26 and the classic 97 theme): API client, window manager, dialogs, menus, taskbar, boot. */
+/* BatchwiseLab core (the Classic and Modern looks): API client, window manager, dialogs, menus, taskbar, boot. */
 (function () {
   "use strict";
   const LOS = (window.LOS = { apps: {}, state: null });
@@ -53,8 +53,8 @@
     let r;
     try { r = await fetch(path, opts); }
     catch (e) {
-      throw new Error("LeopardOS can't reach its helper program on your computer. " +
-        "Is the LeopardOS window (the one with the text) still open?");
+      throw new Error("BatchwiseLab can't reach its helper program on your computer. " +
+        "Is the BatchwiseLab window (the one with the text) still open?");
     }
     if (r.status === 401) { location.href = "/login"; return new Promise(() => {}); } // logged off: go and log on
     const data = await r.json().catch(() => ({}));
@@ -79,7 +79,7 @@
   const PATTERNS = ["aurora", "leopard", "clouds"];
   LOS.WALLS = WALLS;
   LOS.version = () => (prefs.theme === "97" ? "97" : "26");
-  LOS.logoHtml = (sup) => sup ? `Leopard<b>OS</b><sup>${LOS.version()}</sup>` : `Leopard<b>OS</b> ${LOS.version()}`;
+  LOS.logoHtml = () => window.BRAND.wordmark;
   LOS.wall = () => prefs.wall !== "auto" && WALLS[prefs.wall] ? prefs.wall : prefs.theme === "97" ? "teal" : "aurora";
   const darkQuery = matchMedia("(prefers-color-scheme: dark)");
   LOS.isDark = () => prefs.theme !== "97" && (prefs.mode === "dark" || (prefs.mode === "auto" && darkQuery.matches));
@@ -92,7 +92,7 @@
     const w = WALLS[LOS.wall()];
     if (PATTERNS.includes(w)) root.classList.add("wall-" + w);
     else root.style.setProperty("--desk", w);
-    document.title = "LeopardOS " + LOS.version();
+    document.title = "BatchwiseLab";
     const banner = document.getElementById("start-banner");
     if (banner) banner.innerHTML = LOS.logoHtml();
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -197,7 +197,7 @@
 
     // size and place
     const d = desktop();
-    // LeopardOS 26's dock floats over the desktop: keep new windows clear of it.
+    // The Modern look's dock floats over the desktop: keep new windows clear of it.
     const dock = !LOS.isPocket() && document.documentElement.classList.contains("t26") ? 72 : 0;
     const dw = d.clientWidth, dh = d.clientHeight - dock;
     const width = Math.min(o.width || 520, dw - 16);
@@ -347,7 +347,7 @@
   }
 
   // ---------------------------------------------------------------- dialogs
-  LOS.msgBox = function ({ title = "LeopardOS", icon: ic = "info", text, html, body, buttons = ["OK"],
+  LOS.msgBox = function ({ title = "BatchwiseLab", icon: ic = "info", text, html, body, buttons = ["OK"],
     defaultButton = 0, cancel = null, width = 420 }) {
     return new Promise((resolve) => {
       const content = el("div", {},
@@ -387,7 +387,7 @@
       } });
       const content = el("div", { style: { width: "100%" } }, fly, label, count, bar, result, log,
         el("div", { class: "buttons" }, el("span", { class: "left" }, detailsBtn), closeBtn));
-      const w = LOS.WM.open({ title: title || "LeopardOS", modal: true, width: 460, body: content, resizable: false, closable: false });
+      const w = LOS.WM.open({ title: title || "BatchwiseLab", modal: true, width: 460, body: content, resizable: false, closable: false });
       w.escape = false;
       const blocks = (pct) => {
         const n = Math.max(0, Math.floor(((bar.clientWidth - 6) / 12) * pct));
@@ -467,7 +467,7 @@
   function renderDesktop() {
     // no icons on the desktop any more: just the logo, for when every window is closed
     desktop().append(el("div", { class: "desk-logo", "aria-hidden": "true" },
-      el("span", { html: icon("paw"), style: { display: "contents" } }),
+      el("span", { html: icon("logo"), style: { display: "contents" } }),
       el("div", { class: "desk-name", html: LOS.logoHtml() }),
       el("div", { class: "desk-hint", text: "Pick a program from the bar below, or press Start." })));
   }
@@ -564,7 +564,7 @@
     applyPocket();
     const taskbar = el("div", { id: "taskbar" },
       el("button", { id: "start-btn", class: "btn", "aria-label": "Start", "aria-haspopup": "menu", onclick: toggleStart },
-        el("span", { html: icon("paw"), style: { display: "contents" } }), el("span", { class: "label", text: "Start" })),
+        el("span", { html: icon("logo"), style: { display: "contents" } }), el("span", { class: "label", text: "Start" })),
       el("div", { id: "tasks" }));
     const shade = el("div", { id: "start-shade", onclick: () => closeMenus() });
     document.body.append(el("div", { id: "desktop" }), shade, startMenu(), taskbar);
@@ -582,9 +582,9 @@
     const statePromise = LOS.refreshState();
     if (showBoot) {
       const boot = el("div", { id: "boot" },
-        el("div", { class: "logo" }, el("span", { html: icon("paw"), style: { display: "contents" } }),
-          el("div", { class: "name", html: LOS.logoHtml(true) })),
-        el("div", { class: "sub", text: "BULK LISTING EDITION" }),
+        el("div", { class: "logo" }, el("span", { html: window.BRAND.flaskOutlined, style: { display: "contents" } }),
+          el("div", { class: "name", html: LOS.logoHtml() })),
+        el("div", { class: "sub", text: "YOUR WHOLE SHOP, ONE BATCH AT A TIME" }),
         el("div", { class: "bar" }, el("i")),
         el("div", { class: "skip", text: LOS.isPocket() ? "Tap to skip" : "Click to skip" }));
       document.body.append(boot);

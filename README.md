@@ -119,9 +119,9 @@ Deleted listings can't be restored on Etsy. Their full details stay in the `back
 
 ---
 
-## LeopardOS: the same tool with windows and buttons (preview)
+## BatchwiseLab: the same tool with windows and buttons (preview)
 
-LeopardOS does the same jobs as the spreadsheets, on a screen that looks like a 1990s computer. It works in a web browser, on a computer or a phone. It isn't part of the packaged app yet, so it has to be run from Python or from a server (both explained below).
+BatchwiseLab does the same jobs as the spreadsheets, on a screen that looks like a 1990s computer. It works in a web browser, on a computer or a phone. It isn't part of the packaged app yet, so it has to be run from Python or from a server (both explained below).
 
 ### Finding your way around
 The grey bar at the bottom holds the five everyday programs:
@@ -139,10 +139,10 @@ Nothing goes to Etsy until you send it from Review Changes.
 - Each window fills the screen, and the grey bar becomes six big buttons.
 - Tap a listing to open it, or use the tick boxes to select several. **Select all** is just under the filters.
 - To close a window, tap **Start**, then the X next to its name.
-- In Safari, tap Share, then **Add to Home Screen**, to open LeopardOS full screen like an app.
+- In Safari, tap Share, then **Add to Home Screen**, to open BatchwiseLab full screen like an app.
 
 ### Changing the look
-Go to Control Panel, then Display. **LeopardOS 97** is the classic grey look. **LeopardOS 26** is a modern one, with light and dark modes.
+Go to Control Panel, then Display. **Classic** is the grey 1990s look. **Modern** is a newer one, with light and dark modes.
 
 ---
 
@@ -161,7 +161,7 @@ When run this way, the files live next to `etsy_bulk.py` rather than in Document
 - **Try it by hand:** `python tests/demo_shop.py export` (or any command) uses a 447-listing pretend shop in `demo/`.
 - **Build the app:** `python build.py` builds for the computer you run it on, and writes a zip to `dist/`. To build the Windows and Mac versions, use the GitHub Actions workflow in `.github/workflows/build.yml`.
 
-### Running LeopardOS
+### Running BatchwiseLab
 
 ```
 python etsy_web.py            # your real shop
@@ -180,9 +180,9 @@ python tools/iphone.py --device "iPhone 17"   # a different one
 
 Add `--real` to use your real shop.
 
-### Putting LeopardOS online (Google Cloud)
+### Putting BatchwiseLab online (Google Cloud)
 
-This puts LeopardOS on a small Google Cloud server, so you can use it on your phone anywhere. It has https and a password, and **it runs the pretend shop only**. Using a real shop there needs more work first, because Etsy's sign-in sends you back to `localhost`.
+This puts BatchwiseLab on a small Google Cloud server, so you can use it on your phone anywhere. It has https and a password, and **it runs the pretend shop only**. Using a real shop there needs more work first, because Etsy's sign-in sends you back to `localhost`.
 
 You need the `gcloud` command, signed in, and a Google Cloud project with billing turned on. Then run:
 

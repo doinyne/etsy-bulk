@@ -1,4 +1,4 @@
-"""LeopardOS on a server: nothing works without the password."""
+"""BatchwiseLab on a server: nothing works without the password."""
 import http.client
 import os
 import socket
@@ -69,7 +69,7 @@ def test_strangers_are_sent_to_the_log_on_page(hosted):
     assert status == 303 and headers["Location"] == "/login"
     assert v.request("GET", "/os.js", token=False)[0] == 303
     status, _, page = v.request("GET", "/login", token=False)
-    assert status == 200 and b"Log on to LeopardOS" in page and app.token.encode() not in page
+    assert status == 200 and b"Log on to BatchwiseLab" in page and app.token.encode() not in page
 
 
 def test_anyone_can_read_the_privacy_policy(hosted):
