@@ -165,15 +165,15 @@
     w.applyPreset = (p) => setFilter(p);
 
     const COLS = [
-      { key: "sel", label: "", w: 30, c: true }, { key: "icon", label: "", w: 28, c: true },
+      { key: "sel", label: "", w: 36, c: true }, { key: "icon", label: "", w: 34, c: true },
       { key: "title", label: "Title", sort: (l) => l.title.toLowerCase() },
       { key: "section", label: "Section", w: 150, sort: (l) => l.section.toLowerCase() },
-      { key: "state", label: "Status", w: 90, sort: (l) => l.state },
-      { key: "price", label: "Price", w: 120, num: true, sort: (l) => l.minPrice },
-      { key: "sizes", label: "Sizes", w: 56, num: true, sort: (l) => l.sizes },
-      { key: "stock", label: "Stock", w: 60, num: true, sort: (l) => l.stock },
-      { key: "tags", label: "Tags", w: 56, num: true, sort: (l) => l.tags.length },
-      { key: "flag", label: "", w: 30, sort: (l) => (l.problems.length ? 2 : 0) + (l.changed ? 1 : 0) },
+      { key: "state", label: "Status", w: 96, sort: (l) => l.state },
+      { key: "price", label: "Price", w: 132, num: true, sort: (l) => l.minPrice },
+      { key: "sizes", label: "Sizes", w: 64, num: true, sort: (l) => l.sizes },
+      { key: "stock", label: "Stock", w: 66, num: true, sort: (l) => l.stock },
+      { key: "tags", label: "Tags", w: 64, num: true, sort: (l) => l.tags.length },
+      { key: "flag", label: "", w: 40, sort: (l) => (l.problems.length ? 2 : 0) + (l.changed ? 1 : 0) },
     ];
     table.querySelector("colgroup").append(...COLS.map((c) => el("col", { style: c.w ? { width: c.w + "px" } : {} })));
     function header() {
@@ -794,7 +794,7 @@
       el("div", { class: "msg" }, iconEl("warn"), el("div", {},
         el("p", { html: `<b>${h(plural(n, "listing"))} will be deleted from Etsy for good.</b> This can't be undone on Etsy.` }),
         el("p", { class: "hint", text: "Hiding keeps the listing (and its reviews and stats) so you can bring it back later." }))),
-      el("div", { class: "scrollbox", style: { maxHeight: "150px", padding: "4px 6px" } },
+      el("div", { class: "scrollbox", style: { maxHeight: "150px" } },
         ...ls.map((l) => el("div", { text: `• ${l.title}` }))),
       el("label", { class: "row" }, `To delete them, type ${phrase}:`, input),
       el("div", { class: "buttons" }, hide, del, el("button", { class: "btn", text: "Cancel", onclick: () => w.close(true) })));

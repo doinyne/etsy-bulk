@@ -15,7 +15,7 @@
     const discardBtn = el("button", { class: "btn", onclick: () => discardAll() }, "Undo all...");
     const fee = el("div", { class: "note warn hidden" });
     const problemsBox = el("fieldset", { class: "hidden" }, el("legend", { text: "Problems: these will be skipped until fixed" }));
-    const problemsList = el("div", { class: "scrollbox", style: { maxHeight: "140px", padding: "4px" } });
+    const problemsList = el("div", { class: "scrollbox", style: { maxHeight: "140px" } });
     problemsBox.append(problemsList);
     const tree = el("div", { class: "tree", tabindex: "0", "aria-label": "Changes" });
     const body = el("div", { style: { display: "flex", flexDirection: "column", gap: "8px", flex: "1", minHeight: "0" } },
@@ -48,7 +48,7 @@
       fee.textContent = `${plural(data.activations, "listing")} will be made live. Etsy charges its listing fee when a listing is made live.`;
 
       problemsBox.classList.toggle("hidden", !data.problems.length);
-      problemsList.replaceChildren(...data.problems.map((p) => el("div", { class: "row", style: { padding: "2px" } },
+      problemsList.replaceChildren(...data.problems.map((p) => el("div", { class: "row", style: { padding: "4px 0" } },
         el("span", { html: icon("warn"), style: { display: "contents" } }),
         el("span", { class: "grow selectable" }, el("b", { text: p.title ? p.title.slice(0, 60) + ": " : "" }), p.message),
         p.listing_id ? el("button", { class: "btn small", text: "Fix", onclick: () => fix(p.listing_id) }) : null)));
@@ -124,7 +124,7 @@
             el("div", { class: r.failed ? "note warn" : "note", text:
               `${plural(r.ok || 0, "update")} succeeded, ${r.failed || 0} failed` + (r.already_done ? `, ${r.already_done} were already done.` : ".") }));
           if (fails.length) {
-            box.append(el("div", { class: "scrollbox", style: { maxHeight: "120px", padding: "4px" } },
+            box.append(el("div", { class: "scrollbox", style: { maxHeight: "120px" } },
               ...fails.map((f) => el("div", { class: "selectable", text: "• " + f }))));
             if (fails.some((f) => f.includes("changed on Etsy since"))) {
               box.append(el("div", { class: "note warn", text: "Some listings were changed on Etsy since you last downloaded your shop. " +

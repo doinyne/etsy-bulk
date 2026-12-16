@@ -23,6 +23,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import socket
 import sys
 import threading
@@ -31,9 +32,10 @@ import webbrowser
 from datetime import datetime
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import etsy_bulk as eb
+import etsy_library as library
 
 OPEN_BROWSER = webbrowser.open  # kept before demo mode swaps in the pretend Etsy sign-in
 ROOT = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -137,6 +139,7 @@ class App:
         self.lock = threading.RLock()
         self.job = None
         self.server = None
+        self.library = library.Library(hosted=bool(public_host))
         # on a server: the password (salted hash), the web address it's reached by,
         # who is logged in (session id -> expiry) and recent wrong passwords per address
         self.password, self.public_host = password, (public_host or "").lower() or None
@@ -628,12 +631,15 @@ def make_handler(app, port_holder):
         "/api/review": lambda q: app.review(),
         "/api/history": lambda q: app.history(),
         "/api/job": lambda q: {"job": app.job.summary() if app.job else None},
+        "/api/library": lambda q: app.library.list(),
     }
     routes_post = {
         "/api/edits": app.edit, "/api/discard": app.discard, "/api/keys": app.save_keys,
         "/api/upload": app.upload, "/api/refresh": app.refresh, "/api/send": app.send,
         "/api/signin": app.sign_in, "/api/check-new": app.check_new, "/api/create": app.create,
         "/api/delete": app.delete, "/api/open-folder": app.open_folder, "/api/quit": app.quit,
+        "/api/library/text": app.library.write_text, "/api/library/rename": app.library.rename,
+        "/api/library/delete": app.library.delete,
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -718,7 +724,9 @@ def make_handler(app, port_holder):
                 self._send(200, fn(*args))
             except Busy as e:
                 self._send(409, {"error": str(e)})
-            except Problem as e:
+            except library.TooBig as e:
+                self._send(413, {"error": str(e)})
+            except (Problem, library.LibraryProblem) as e:
                 self._send(400, {"error": str(e)})
             except SystemExit as e:
                 self._send(400, {"error": str(e.code).strip()})
@@ -745,6 +753,8 @@ def make_handler(app, port_holder):
                 if path in routes_get:
                     return self._run(routes_get[path], None)
                 return self._send(404, {"error": "not found"})
+            if path.startswith("/library/"):
+                return self._library_file(path)
             self._static(path)
 
         def do_POST(self):
@@ -759,6 +769,8 @@ def make_handler(app, port_holder):
                 return self._send(403, {"error": "forbidden"})
             if app.password and path in ("/api/logout", "/api/quit"):
                 return self._log_out()  # on a server, Shut Down just logs you off
+            if path in ("/api/library/add", "/api/library/preview"):
+                return self._run(self._library_upload, path)
             if path not in routes_post:
                 return self._send(404, {"error": "not found"})
             try:
@@ -769,6 +781,59 @@ def make_handler(app, port_holder):
             except (ValueError, json.JSONDecodeError):
                 return self._send(400, {"error": "Bad request."})
             self._run(routes_post[path], body)
+
+        def _library_upload(self, path):
+            """The file itself is the body, not JSON: print files are too big to hold in memory."""
+            query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            self.close_connection = True  # whatever goes wrong, don't read the rest as a new request
+            self.connection.settimeout(60)  # a phone that goes quiet mustn't hold this open for ever
+            try:
+                if path == "/api/library/preview":
+                    if n > library.MAX_THUMB:
+                        raise library.TooBig("That preview is too big.")
+                    return app.library.add_preview(query.get("id"), self.rfile.read(n))
+                return app.library.add(query.get("name"), n, self.rfile.read)
+            except TimeoutError:
+                raise Problem("The file stopped arriving. Check your connection and try again.")
+
+        def _library_file(self, path):
+            # /library/<id>/file or /preview, with ?download to save it. Reached by <img>, which
+            # can't send the page's token: being logged on and the unguessable id protect it.
+            parts = path.split("/")
+            if len(parts) != 4 or parts[3] not in ("file", "preview"):
+                return self._send(404, {"error": "not found"})
+            try:
+                full, item = app.library.open(parts[2], parts[3])
+                f = open(full, "rb")
+            except (library.LibraryProblem, OSError):
+                return self._send(404, {"error": "not found"})
+            with f:
+                if parts[3] == "preview":
+                    ctype, save = ("image/png" if f.read(1) == b"\x89" else "image/jpeg"), False
+                    f.seek(0)
+                else:
+                    ctype = library.SHOWN.get(item["ext"])
+                    save = ctype is None or "download" in urlparse(self.path).query
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream" if save else ctype)
+                self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+                self.send_header("Content-Disposition", ("attachment" if save else "inline") +
+                                 "; filename*=UTF-8''" + quote(item["name"], safe=""))
+                if not save:  # an uploaded SVG can hold scripts: never let one run, or load anything
+                    self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; "
+                                     "style-src 'unsafe-inline'; img-src data:")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                self.end_headers()
+                try:
+                    shutil.copyfileobj(f, self.wfile, 256 * 1024)
+                except OSError:
+                    pass  # they closed the page part way
 
         def _static(self, path):
             if path == "/":

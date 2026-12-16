@@ -227,6 +227,11 @@
     add: ["Adding listings", [
       "Open Add Listings. Pick an existing listing as a template: the new listings copy its sizes, prices, shipping and print partner.",
       "Drop in photos (one new listing per photo), add titles, descriptions and tags, then create them. They're made as drafts, which cost nothing until you publish them."]],
+    library: ["Library", [
+      "Library is in the Start menu. It keeps the files you print from: pictures, design files (PDF, PSD, AI and more), text and fonts. Each file can be up to 200 MB and is kept exactly as you added it.",
+      "Press Add files, or drag files onto the window. Press New text to write something, such as a quote for a print.",
+      "Open a picture to see how big it can be printed and still look sharp.",
+      "Keep your own copy of important artwork too. Deleting a file from the Library can't be undone."]],
     delete: ["Deleting", [
       "Select listings in My Shop and choose Delete. You'll be offered Hide instead, which keeps the listing so you can bring it back.",
       "To delete for good, type the confirmation shown (for example DELETE 3). Deleted listings can't be restored on Etsy."]],
@@ -239,8 +244,8 @@
   function openHelp(topic) {
     const existing = LOS.WM.get("help");
     if (existing) { existing.restore(); if (typeof topic === "string") existing.show(topic); return existing; }
-    const list = el("div", { class: "listview", style: { flex: "0 0 200px" } });
-    const text = el("div", { class: "sunken selectable", style: { flex: "1", padding: "10px 14px", overflow: "auto", lineHeight: "1.5" } });
+    const list = el("div", { class: "listview" });
+    const text = el("div", { class: "words sunken selectable" });
     const show = (k) => {
       const [title, paras] = TOPICS[k] || TOPICS.start;
       text.replaceChildren(el("h2", { text: title, style: { marginTop: "0" } }), ...paras.map((p) => el("p", { text: p })));
@@ -248,9 +253,9 @@
     };
     list.append(el("table", {}, el("tbody", {}, ...Object.entries(TOPICS).map(([k, [t]]) =>
       el("tr", { "data-k": k, tabindex: "0", onclick: () => show(k), onkeydown: (e) => { if (e.key === "Enter") show(k); } },
-        el("td", { html: icon("help") + " " + LOS.h(t) }))))));
+        el("td", { class: "icon-text", html: icon("help") + LOS.h(t) }))))));
     const w = LOS.WM.open({ id: "help", title: "BatchwiseLab Help", icon: "help", width: 680, height: 440,
-      body: el("div", { style: { display: "flex", gap: "6px", flex: "1", minHeight: "0" } }, list, text) });
+      body: el("div", { class: "help" }, list, text) });
     w.show = show;
     show(typeof topic === "string" ? topic : "start");
     return w;
