@@ -400,6 +400,7 @@
       };
       const d = LOS.WM.open({ title: item ? item.name : "New text", icon: "text", modal: true, width: 460, resizable: false,
         body: el("div", { class: "lib-detail" }, el("label", { class: "namerow", style: { marginBottom: "8px" } }, "Name:", name), area,
+          item && item.made_with ? el("p", { class: "hint", text: `Written with AI: ${item.made_with}` }) : null,
           el("div", { class: "buttons" },
             item ? el("button", { class: "btn", text: "Delete", onclick: () => remove([item.id], () => d.close(true)) }) : null,
             item ? el("a", { class: "btn", href: url(item) + "?download", download: item.name, text: "Download" }) : null,

@@ -46,6 +46,12 @@ def company(monkeypatch):
             "https://generativelanguage.googleapis.com/v1beta/interactions": {"steps": [
                 {"type": "thought", "content": [{"type": "image", "data": b64(jpeg(5, 5))}]},
                 {"type": "model_output", "content": [{"type": "text", "text": "Here"}, {"type": "image", "data": b64(jpeg(1752, 2336))}]}]},
+            "https://api.anthropic.com/v1/models/claude-opus-5-5": {"id": "claude-opus-5-5"},
+            "https://api.anthropic.com/v1/messages": {"stop_reason": "end_turn", "content": [
+                {"type": "thinking", "thinking": ""}, {"type": "text", "text": "A bold leopard at dusk."}]},
+            "https://api.openai.com/v1/responses": {"status": "completed", "output": [
+                {"type": "reasoning", "summary": []}, {"type": "message", "content": [{"type": "output_text", "text": "One"}]}]},
+            "https://openrouter.ai/api/v1/responses": {"output": [{"type": "message", "content": [{"type": "output_text", "text": "Two"}]}]},
             "https://openrouter.ai/api/v1/key": {"data": {}},
             "https://openrouter.ai/api/v1/images/models": {"data": [
                 {"id": "a/big", "name": "Big", "supported_parameters": {"aspect_ratio": {"values": ["1:1", "2:3", "9:16"]}, "resolution": {"values": ["512", "1K", "4K"]}}},
@@ -132,7 +138,7 @@ def test_each_company_is_asked_in_its_own_way(web, company):  # noqa: F811
     now = make(web, "openrouter", "a/plain", shape="1:1")
     sent = [c[3] for c in company.made()]
     assert sent[0] == {"model": "gpt-image-2.5-flare", "prompt": "a leopard", "n": 1, "size": "1024x1536"}
-    assert sent[1]["response_format"] == {"type": "image", "mime_type": "image/jpeg", "aspect_ratio": "3:4", "image_size": "2K"}
+    assert sent[1]["store"] is False and sent[1]["response_format"] == {"type": "image", "mime_type": "image/jpeg", "aspect_ratio": "3:4", "image_size": "2K"}
     assert sent[2] == {"model": "a/big", "prompt": "a leopard", "aspect_ratio": "2:3", "resolution": "4K"}
     assert "resolution" not in sent[3]
     assert company.made()[0][2] == {"Authorization": f"Bearer {KEY}"} and company.made()[1][2]["x-goog-api-key"] == KEY
@@ -230,3 +236,73 @@ def test_practice_ai_works_without_an_account(shop, monkeypatch):
     assert ext == "png" and data[16:24] == png(1024, 1536)[16:24]
     assert [p["id"] for p in etsy_ai.Studio(None, hosted=True, demo=True).status()["providers"] if p["connected"]] == ["practice"]
     assert not any(p["connected"] for p in etsy_ai.Studio(None).status()["providers"])
+
+
+def test_improving_a_description_makes_nothing(web, company):  # noqa: F811
+    web.post("/api/ai/improve", {"provider": "claude", "prompt": "a leopard"}, 400)  # not connected
+    connect(web, "claude")
+    assert company.made() == []  # checking the key is free
+    web.post("/api/ai/improve", {"provider": "claude", "prompt": " "}, 400)
+    assert web.post("/api/ai/improve", {"provider": "claude", "prompt": "a leopard", "shape": "3:4"}) == {"prompt": "A bold leopard at dusk."}
+    _, url, headers, body = company.made()[0]
+    assert url == "https://api.anthropic.com/v1/messages" and headers["x-api-key"] == KEY
+    assert body["model"] == "claude-opus-5-5" and "a leopard" in body["messages"][0]["content"] and "3:4" in body["messages"][0]["content"]
+    assert web.get("/api/ai")["pictures"] == []
+    make(web, "claude", "claude-opus-5-5", expect=400)  # it can't make pictures
+
+
+@pytest.mark.parametrize("answer, says", [
+    ({"stop_reason": "refusal", "content": []}, "won't help"),
+    ({"stop_reason": "max_tokens", "content": [{"type": "text", "text": "A bo"}]}, "stopped before"),
+    (Reply({"type": "error", "error": {"type": "invalid_request_error", "message": "Your credit balance is too low"}}, 400), "run out of credit"),
+    (Reply({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}, 401), "didn't accept your key"),
+    (Reply({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}, 529), "having trouble"),
+])
+def test_claudes_problems_are_explained(web, company, answer, says):  # noqa: F811
+    connect(web, "claude")
+    company.answers["https://api.anthropic.com/v1/messages"] = answer
+    assert says in web.post("/api/ai/improve", {"provider": "claude", "prompt": "a leopard"}, 400)["error"]
+    assert len(company.made()) == 1
+
+
+def write(web, provider="claude", expect=200, **more):
+    return make(web, provider, expect=expect, kind="text", text_kind="quote", **more)
+
+
+def test_text_can_be_made_changed_and_saved(web, company):  # noqa: F811
+    connect(web, "claude")
+    company.answers["https://api.anthropic.com/v1/messages"] = {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Grow slow\n---\nStay wild\n\n---\n"}]}
+    made = write(web, count=2)["pictures"]
+    assert sorted(p["text"] for p in made) == ["Grow slow", "Stay wild"] and len(company.made()) == 1  # one request, so one charge
+    assert "2 different versions" in company.made()[0][3]["system"] and "wall art" in company.made()[0][3]["system"]
+    item = web.post("/api/ai/keep", {"id": made[0]["id"], "name": "Saying", "text": "My caf\u00e9 version"})["item"]
+    assert (item["name"], item["kind"], item["made_with"], item["prompt"]) == ("Saying.txt", "text", "Claude", "a leopard")
+    assert raw(web, "GET", f"/library/{item['id']}/file")[2].decode() == "My caf\u00e9 version"
+    web.post("/api/ai/keep", {"id": made[1]["id"], "text": "  "}, 400)
+    assert [p["id"] for p in web.get("/api/ai")["pictures"]] == [made[1]["id"]]  # emptying it by mistake loses nothing
+
+
+@pytest.mark.parametrize("provider, says", [("openai", "One"), ("openrouter", "Two"), ("gemini", "Here"), ("claude", "A bold leopard at dusk.")])
+def test_each_ai_can_write(web, company, provider, says):  # noqa: F811
+    connect(web, provider)
+    assert [p["text"] for p in write(web, provider)["pictures"]] == [says]
+    assert "a leopard" in json.dumps(company.made()[0][3]) and "wall art" in json.dumps(company.made()[0][3])
+
+
+def test_text_requests_are_checked_first(web, company):  # noqa: F811
+    write(web, expect=400)  # not connected
+    connect(web, "claude")
+    for bad in ({"prompt": ""}, {"count": 9}, {"text_kind": "virus"}):
+        make(web, "claude", expect=400, **{"kind": "text", "text_kind": "quote", **bad})
+    web.post("/api/ai/connect", {"provider": "custom", "url": "http://localhost:1/v1", "model": "m"}, 200)
+    write(web, "custom", expect=400)  # that one only makes pictures
+    assert company.made() == []
+    company.answers["https://api.anthropic.com/v1/messages"] = {"stop_reason": "end_turn", "content": []}
+    assert "didn't send any words" in write(web)["runs"][0]["error"]
+
+
+def test_companies_that_keep_copies_are_asked_not_to(web, company):  # noqa: F811
+    for p in ("openai", "gemini"):  # the privacy policy says so
+        connect(web, p)
+        write(web, p)
+    assert [c[3]["store"] for c in company.made()] == [False, False]

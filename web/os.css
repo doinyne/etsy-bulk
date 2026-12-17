@@ -1044,6 +1044,11 @@ html.t26.pocket .tabs button { padding: 9px 8px; }
 .studio-choices label { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .studio-choices select { width: 100%; min-width: 0; }
 .studio-go { gap: 16px; flex-wrap: wrap; }
+.studio-help { gap: 12px; flex-wrap: wrap; margin-top: -8px; }
+.studio-what { display: flex; flex-direction: column; gap: 12px; }
+.studio-modes { gap: 24px; }
+.studio-pic .saying { padding: 16px; width: 100%; max-height: 100%; overflow: hidden; white-space: pre-wrap; text-align: center; line-height: 1.5; font-size: 1.1em; color: #000; }
+.studio-detail textarea { width: 100%; resize: vertical; }
 .studio-first { display: flex; flex-direction: column; gap: 14px; max-width: 520px; line-height: 1.5; }
 .studio-first p { margin: 0; }
 .studio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 26px 20px; }

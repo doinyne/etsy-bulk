@@ -2,6 +2,7 @@
 import os
 import re
 
+import etsy_ai
 import etsy_bulk as eb
 import etsy_web
 
@@ -50,3 +51,11 @@ def test_the_policy_is_finished_and_its_contents_links_work():
     assert "<mark>" not in page and not re.search(r"\[[A-Z ]+\]", page)
     for target in re.findall(r'href="#([^"]+)"', page):
         assert f'id="{target}"' in page
+
+
+def test_the_policy_names_every_ai_company_that_can_be_connected():
+    # Adding one means saying in web/privacy.html what it receives and linking its policy.
+    part = policy().split('id="ai"')[1].split("<h2")[0]
+    names = {"openrouter": "openrouter.ai/privacy", "openai": "openai.com/policies", "gemini": "policies.google.com", "claude": "anthropic.com/legal/privacy"}
+    assert set(etsy_ai.PROVIDERS) - {"custom"} == set(names)
+    assert all(link in part for link in names.values())

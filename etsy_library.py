@@ -265,7 +265,7 @@ class Library:
             self._save(items)
         return {"item": item}
 
-    def write_text(self, body):
+    def write_text(self, body, made=None):
         """Make a new text, or save changes to one."""
         text = body.get("text")
         if not isinstance(text, str) or not text.strip():
@@ -277,7 +277,7 @@ class Library:
             stem = re.sub(r"\.(txt|md)$", "", str(body.get("name") or ""), flags=re.I)
             stem = clean_name((stem or " ".join(text.split())[:40]) + ".txt")[0] or "Text"
             sent = [data]
-            return self.add(stem + ".txt", len(data), lambda n: self._take(sent, n))
+            return self.add(stem + ".txt", len(data), lambda n: self._take(sent, n), made=made)
         with self.lock:
             items = self._load()
             item = self._find(items, body["id"])

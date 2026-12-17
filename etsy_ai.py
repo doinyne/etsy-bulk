@@ -28,6 +28,7 @@ import etsy_library as library
 MAX_PROMPT = 4000
 MAX_AT_ONCE = 4                  # pictures being made at the same time
 MAX_WAITING = 60                 # pictures not yet saved or thrown away
+MAX_TEXT = 8000                  # the longest piece of text kept
 MAX_REPLY = 300 * library.MB     # the biggest pictures arrive as very long text
 TIMEOUT = (15, 600)              # big pictures can take minutes
 
@@ -38,12 +39,14 @@ BASIC_SIZES = {"1:1": "1024x1024", "2:3": "1024x1536", "3:2": "1536x1024"}
 PIXELS = {"1K": 1_600_000, "2K": 3_686_400, "4K": 8_294_400}
 
 PROVIDERS = {
-    "openrouter": {"name": "OpenRouter", "about": "One account for dozens of AIs, including ones from Google, OpenAI and Black Forest Labs.",
+    "openrouter": {"name": "OpenRouter", "about": "One account for dozens of AIs, including Google's and OpenAI's. Makes pictures and writes text.",
                    "keys": "https://openrouter.ai/settings/keys"},
-    "openai": {"name": "OpenAI", "about": "The company behind ChatGPT.", "keys": "https://platform.openai.com/api-keys"},
-    "gemini": {"name": "Google Gemini", "about": "Google's AI, whose picture makers are called Nano Banana.",
+    "openai": {"name": "OpenAI", "about": "The company behind ChatGPT. Makes pictures and writes text.", "keys": "https://platform.openai.com/api-keys"},
+    "gemini": {"name": "Google Gemini", "about": "Google's AI. Makes pictures (with Nano Banana) and writes text.",
                "keys": "https://aistudio.google.com/apikey"},
-    "custom": {"name": "Another AI", "about": "Any AI that works the same way as OpenAI's, including one on your own computer.", "keys": None},
+    "claude": {"name": "Claude", "about": "Writes text and improves your descriptions. It can't make pictures.",
+               "keys": "https://platform.claude.com/settings/keys"},
+    "custom": {"name": "Another AI", "about": "Any picture-making AI that works the same way as OpenAI's, including one on your own computer.", "keys": None},
 }
 PRACTICE = {"id": "practice", "name": "Practice AI", "practice": True,
             "models": [{"id": "practice", "name": "Pretend pictures (free)", "shapes": SHAPES, "sizes": ["1K"]}]}
@@ -56,6 +59,10 @@ class AIProblem(library.LibraryProblem):
 # ----------------------------------------------------------------------------
 # Talking to the AI companies
 # ----------------------------------------------------------------------------
+def can(provider, what):
+    return callable(getattr(MAKERS[provider], what, None))
+
+
 def _ask(name, method, url, key="", headers=None, body=None):
     """One request. Gives the reply's JSON, or raises AIProblem in plain English."""
     try:
@@ -101,7 +108,7 @@ def _problem(name, status, reply, key):
         return problem
     if code == "moderation_blocked":
         text = f"{name} won't make that picture, because of its content rules. Try describing it differently."
-    elif status == 402 or code in ("insufficient_quota", "billing_hard_limit_reached"):
+    elif status == 402 or "credit balance" in said.lower() or code in ("insufficient_quota", "billing_hard_limit_reached"):
         text = f"Your {name} account has run out of credit. Add some on their website, then try again."
     elif status == 429:
         text = f"{name} says you've reached a limit. Wait a minute and try again, or check your credit and limits on their website."
@@ -136,6 +143,43 @@ def _checked(data):
     raise AIProblem("What came back wasn't a picture this app can use. Try a different AI.")
 
 
+IMPROVE = """You help an Etsy seller describe artwork for an AI that makes pictures. They sell the pictures as printed wall art.
+
+Rewrite their idea as one description, ready to give to that AI:
+- Keep everything they asked for, including any words that should appear in the picture. Don't change the subject or add new main ones.
+- Add useful detail they left out: composition, style, colours, light and mood. Leave room around the subject so nothing important is cut off by a frame.
+- Describe the artwork itself, not a photo of a print, a frame or a room.
+- Don't name living artists, brands or characters they didn't name.
+- Use plain British English, 40 to 90 words, in one paragraph.
+
+Reply with the description only."""
+
+TEXT_KINDS = {
+    "quote": "a short quote or saying to print as wall art: usually 3 to 15 words",
+    "poem": "a short poem or verse to print as wall art: usually 4 to 12 lines",
+    "title": "a name or title for an artwork or a collection: usually 2 to 6 words",
+    "description": "a description for an Etsy listing: 60 to 150 words, in short paragraphs. Use only the facts you're given: "
+                   "never make up sizes, materials, delivery times or reviews",
+    "other": "whatever they ask for",
+}
+WRITE = """You write words for an Etsy seller who sells printed wall art.
+
+Write {kind}.
+- Follow their idea closely, including any length, tone, language or wording they ask for.
+- Make it original. Don't copy song lyrics, poems, slogans or other people's quotes, because the seller will sell it.
+- Be warm and natural, and avoid worn-out phrases.
+- Use plain British English unless they ask for something else. Use plain text only: no Markdown, headings, emoji or quotation marks around it.
+
+Write {count}. {split}Reply with the finished words only, with no introduction or notes."""
+
+
+def cleaned(text, limit):
+    text = (text or "").strip()
+    if not text:
+        raise AIProblem("The AI answered, but didn't send any words. Try describing it differently.")
+    return text[:limit]
+
+
 def _bearer(key):
     return {"Authorization": f"Bearer {key}"} if key else {}
 
@@ -154,6 +198,8 @@ def pixels(shape, size):
 class OpenAI:
     name = "OpenAI"
     base = "https://api.openai.com/v1"
+    writer = "gpt-6.3-astra"
+    private = {"store": False}  # otherwise it keeps a copy to look back at (web/privacy.html says we ask it not to)
 
     def __init__(self, saved):
         self.key = saved.get("key") or ""
@@ -176,6 +222,14 @@ class OpenAI:
                      {"model": model["id"], "prompt": prompt, "n": 1, "size": pixels(shape, size)})
         return self._first(reply), None
 
+    def write(self, system, text):
+        reply = _ask(self.name, "POST", f"{self.base}/responses", self.key, _bearer(self.key),
+                     {"model": self.writer, "instructions": system, "input": text, **self.private})
+        if reply.get("status") == "incomplete":
+            raise AIProblem(f"{self.name} stopped before it had finished. Try again, or ask for something shorter.")
+        return "".join(str(part.get("text") or "") for item in reply.get("output") or [] if item.get("type") == "message"
+                       for part in item.get("content") or [] if part.get("type") == "output_text")
+
     def _first(self, reply):
         first = (reply.get("data") or [{}])[0]
         if not first.get("b64_json"):
@@ -186,6 +240,7 @@ class OpenAI:
 class Custom(OpenAI):
     """Any service with OpenAI's way of asking: POST {address}/images/generations."""
     name = "Your AI"
+    write = None  # the model they name makes pictures
 
     def __init__(self, saved):
         super().__init__(saved)
@@ -222,6 +277,7 @@ class Custom(OpenAI):
 class Gemini:
     name = "Google Gemini"
     base = "https://generativelanguage.googleapis.com/v1beta"
+    writer = "gemini-4-hydrogen"
 
     def __init__(self, saved):
         self.key = saved.get("key") or ""
@@ -246,7 +302,7 @@ class Gemini:
 
     def make(self, model, prompt, shape, size):
         reply = _ask(self.name, "POST", f"{self.base}/interactions", self.key, self._headers(),
-                     {"model": model["id"], "input": [{"type": "text", "text": prompt}],
+                     {"model": model["id"], "input": [{"type": "text", "text": prompt}], "store": False,
                       "response_format": {"type": "image", "mime_type": "image/jpeg", "aspect_ratio": shape, "image_size": size}})
         said = ""
         for step in reply.get("steps") or []:
@@ -260,9 +316,18 @@ class Gemini:
                         (f' It said: "{" ".join(said.split())[:300]}"' if said.strip() else ""))
 
 
+    def write(self, system, text):
+        reply = _ask(self.name, "POST", f"{self.base}/interactions", self.key, self._headers(),
+                     {"model": self.writer, "system_instruction": system, "input": text, "store": False})
+        return "".join(str(block.get("text") or "") for step in reply.get("steps") or [] if step.get("type") == "model_output"
+                       for block in step.get("content") or [] if block.get("type") == "text")
+
+
 class OpenRouter(OpenAI):
     name = "OpenRouter"
     base = "https://openrouter.ai/api/v1"
+    writer = "~openai/gpt-sol-latest"  # OpenRouter keeps this pointing at the newest one
+    private = {}  # it doesn't keep what's sent unless the account owner turns that on
 
     def models(self):
         _ask(self.name, "GET", f"{self.base}/key", self.key, _bearer(self.key))  # the list itself is open to anyone
@@ -288,10 +353,47 @@ class OpenRouter(OpenAI):
         return self._first(reply), cost if isinstance(cost, (int, float)) else None
 
 
+class Claude:
+    """Words, not pictures."""
+    name = "Claude"
+    base = "https://api.anthropic.com/v1"
+    model = "claude-opus-5-5"
+
+    def __init__(self, saved):
+        self.key = saved.get("key") or ""
+
+    def _headers(self, **more):
+        return {"x-api-key": self.key, "anthropic-version": "2026-10-21", **more}
+
+    def models(self):
+        _ask(self.name, "GET", f"{self.base}/models/{self.model}", self.key, self._headers())  # free: only checks the key
+        return [{"id": self.model, "name": "Claude Opus 5.5"}]
+
+    def write(self, system, text):
+        reply = _ask(self.name, "POST", f"{self.base}/messages", self.key,
+                     self._headers(**{"anthropic-beta": "server-side-fallback-2026-07-01"}),
+                     {"model": self.model, "max_tokens": 16000, "output_config": {"effort": "low"}, "system": system,
+                      "fallbacks": "default",  # if its safety checks stop it by mistake, another Claude has a go
+                      "messages": [{"role": "user", "content": text}]})
+        if reply.get("stop_reason") == "refusal":
+            raise AIProblem("Claude won't help with that one. Try describing it differently.")
+        if reply.get("stop_reason") == "max_tokens":
+            raise AIProblem("Claude stopped before it had finished. Try again, or ask for something shorter.")
+        return "".join(b.get("text") or "" for b in reply.get("content") or [] if b.get("type") == "text")
+
+
 class Practice:
-    """Draws a sunset itself, so the Studio can be tried without an account."""
+    """Draws a sunset and has a few sayings, so the Studio can be tried without an account."""
+    SAYINGS = ["Grow slowly, bloom loudly", "Small steps, wild places", "Home is where the light lands", "Leave room for wonder"]
+
     def __init__(self, saved=None):
         pass
+
+    def write(self, system, text):
+        time.sleep(0.5)
+        if system == IMPROVE:
+            return text.rpartition("My idea:\n")[2] + ", as a bold screen print in three flat colours, with clear space around it."
+        return "\n---\n".join(self.SAYINGS)
 
     def make(self, model, prompt, shape, size):
         time.sleep(0.5)
@@ -313,7 +415,7 @@ class Practice:
         return (png, "png"), 0
 
 
-MAKERS = {"openai": OpenAI, "gemini": Gemini, "openrouter": OpenRouter, "custom": Custom, "practice": Practice}
+MAKERS = {"claude": Claude, "openai": OpenAI, "gemini": Gemini, "openrouter": OpenRouter, "custom": Custom, "practice": Practice}
 
 
 # ----------------------------------------------------------------------------
@@ -370,11 +472,11 @@ class Studio:
     def status(self, _=None):
         with self.lock:
             saved = self._accounts()
-            providers = [{"id": i, **p, "connected": i in saved, "models": saved.get(i, {}).get("models", []),
+            providers = [{"id": i, **p, "connected": i in saved, "draws": can(i, "make"), "writes": can(i, "write"), "models": saved.get(i, {}).get("models", []),
                           **({"url": saved[i].get("url"), "model": saved[i].get("model")} if i == "custom" and i in saved else {})}
                          for i, p in PROVIDERS.items()]
             if self.demo:
-                providers.append({**PRACTICE, "connected": True})
+                providers.append({**PRACTICE, "connected": True, "draws": True, "writes": True})
             return {"providers": providers, "can_connect": not self.hosted, "runs": [dict(r) for r in self.runs],
                     "pictures": sorted(self._pictures(), key=lambda p: p["made"], reverse=True)}
 
@@ -432,35 +534,61 @@ class Studio:
         return self.status()
 
     # -- making ----------------------------------------------------------------
-    def make(self, body):
+    @staticmethod
+    def _words(body):
         prompt = str(body.get("prompt") or "").strip()
         if not prompt:
-            raise AIProblem("Describe the picture you want first.")
+            raise AIProblem("Describe what you want first.")
         if len(prompt) > MAX_PROMPT:
             raise AIProblem(f"That description is too long. Keep it under {MAX_PROMPT} characters.")
+        return prompt
+
+    def improve(self, body):
+        """A fuller description of a picture, for the user to check and change before any is made."""
+        prompt = self._words(body)
+        maker = self._maker(self._provider(body, "writes"))
+        shape = body.get("shape") if body.get("shape") in SHAPES else "2:3"
+        return {"prompt": cleaned(maker.write(IMPROVE, f"Shape of the picture (width:height): {shape}\n\nMy idea:\n{prompt}"), MAX_PROMPT)}
+
+    def _provider(self, body, what):
+        provider = next((p for p in self.status()["providers"] if p["id"] == body.get("provider") and p["connected"] and p[what]), None)
+        if not provider:
+            raise AIProblem("Connect that AI first, in AI Accounts.")
+        return provider
+
+    def _maker(self, provider):
+        with self.lock:
+            return MAKERS[provider["id"]](self._accounts().get(provider["id"], {}))
+
+    def _room_for(self, count):
+        making = sum(r["count"] for r in self.runs if r["status"] == "making")
+        if making + count > MAX_AT_ONCE:
+            raise AIProblem(f"Up to {MAX_AT_ONCE} things can be made at once. Wait for some to finish.")
+        if len(self._pictures()) + making + count > MAX_WAITING:
+            raise AIProblem("There's a lot waiting here. Save what you want to the Library and throw the rest away first.")
+        os.makedirs(self.folder, exist_ok=True)
+        if shutil.disk_usage(self.folder).free < library.KEEP_FREE:
+            raise AIProblem("There isn't enough free disk space to make anything.")
+
+    def make(self, body):
+        """Start making pictures, or text if that's what is asked for."""
+        if body.get("kind") == "text":
+            return self._make_text(body)
+        prompt = self._words(body)
         count = body.get("count", 1)
         if type(count) is not int or not 1 <= count <= MAX_AT_ONCE:
             raise AIProblem(f"You can make 1 to {MAX_AT_ONCE} pictures at a time.")
         with self.lock:
-            provider = next((p for p in self.status()["providers"] if p["id"] == body.get("provider") and p["connected"]), None)
-            if not provider:
-                raise AIProblem("Connect that AI first, in AI Accounts.")
+            provider = self._provider(body, "draws")
             model = next((m for m in provider["models"] if m["id"] == body.get("model")), None)
             if not model:
                 raise AIProblem("Choose which AI to use.")
             shape, size = body.get("shape"), body.get("size")
             if shape not in model["shapes"] or size not in model["sizes"]:
                 raise AIProblem(f"{model['name']} can't make that shape or size.")
-            making = sum(r["status"] == "making" for r in self.runs)
-            if making + count > MAX_AT_ONCE:
-                raise AIProblem(f"Up to {MAX_AT_ONCE} pictures can be made at once. Wait for some to finish.")
-            if len(self._pictures()) + making + count > MAX_WAITING:
-                raise AIProblem("There are a lot of pictures waiting here. Save the ones you want to the Library and throw the rest away first.")
-            os.makedirs(self.folder, exist_ok=True)
-            if shutil.disk_usage(self.folder).free < library.KEEP_FREE:
-                raise AIProblem("There isn't enough free disk space to make pictures.")
-            maker = MAKERS[provider["id"]](self._accounts().get(provider["id"], {}))
-            runs = [{"id": secrets.token_hex(16), "status": "making", "prompt": prompt, "provider": provider["id"],
+            self._room_for(count)
+            maker = self._maker(provider)
+            runs = [{"id": secrets.token_hex(16), "kind": "picture", "count": 1, "status": "making", "prompt": prompt, "provider": provider["id"],
                      "made_with": f"{provider['name']}: {model['name']}", "model": model["id"], "shape": shape, "size": size,
                      "started": time.time()} for _ in range(count)]
             self.runs += runs
@@ -468,10 +596,43 @@ class Studio:
             threading.Thread(target=self._make_one, args=(maker, model, run), daemon=True).start()
         return self.status()
 
+    def _make_text(self, body):
+        prompt, kind, count = self._words(body), body.get("text_kind"), body.get("count", 1)
+        if kind not in TEXT_KINDS:
+            raise AIProblem("Choose what kind of text you want.")
+        if type(count) is not int or not 1 <= count <= MAX_AT_ONCE:
+            raise AIProblem(f"You can ask for 1 to {MAX_AT_ONCE} versions at a time.")
+        with self.lock:
+            provider = self._provider(body, "writes")
+            self._room_for(count)
+            maker = self._maker(provider)
+            run = {"id": secrets.token_hex(16), "kind": "text", "text_kind": kind, "count": count, "status": "making", "prompt": prompt,
+                   "provider": provider["id"], "made_with": provider["name"], "started": time.time()}
+            self.runs.append(run)
+        threading.Thread(target=self._write_one, args=(maker, run), daemon=True).start()
+        return self.status()
+
+    def _write_one(self, maker, run):
+        count = run["count"]
+        system = WRITE.format(kind=TEXT_KINDS[run["text_kind"]], count="one version" if count == 1 else f"{count} different versions",
+                              split="" if count == 1 else "Put a line with only --- between them. ")
+        try:
+            said = cleaned(maker.write(system, run["prompt"]), MAX_TEXT * count)
+            texts = [said] if count == 1 else [t.strip() for t in re.split(r"(?m)^\s*-{3,}\s*$", said) if t.strip()][:count]
+            made = [{**{k: run[k] for k in ("kind", "text_kind", "prompt", "provider", "made_with")}, "id": secrets.token_hex(16),
+                     "ext": "txt", "text": cleaned(t, MAX_TEXT), "made": time.time()} for t in texts]
+            with self.lock:
+                self._save_pictures(self._pictures() + made)
+                self.runs.remove(run)
+        except AIProblem as e:
+            run.update(status="failed", error=str(e))
+        except Exception as e:
+            run.update(status="failed", error=f"Something unexpected went wrong ({type(e).__name__}).")
+
     def _make_one(self, maker, model, run):
         try:
             (data, ext), cost = maker.make(model, run["prompt"], run["shape"], run["size"])
-            picture = {k: run[k] for k in ("id", "prompt", "provider", "made_with", "model", "shape", "size")}
+            picture = {k: run[k] for k in ("id", "kind", "prompt", "provider", "made_with", "model", "shape", "size")}
             picture.update(ext=ext, bytes=len(data), made=time.time(), cost=cost)
             with open(self._path(picture), "wb") as f:
                 f.write(data)
@@ -488,8 +649,15 @@ class Studio:
 
     # -- keeping ---------------------------------------------------------------
     def keep(self, body):
-        """Move a picture to the Library."""
+        """Move a picture to the Library, or some text, with any changes the user made to it."""
         with self.lock:
+            text = next((p for p in self._pictures() if p["id"] == body.get("id") and p.get("kind") == "text"), None)
+            if text:
+                words = body.get("text") if body.get("text") is not None else text["text"]
+                item = self.library.write_text({"name": body.get("name"), "text": words},
+                                               made={"made_with": text["made_with"], "prompt": text["prompt"]})["item"]
+                self._remove({text["id"]})
+                return {"item": item}
             path, picture = self.open(body.get("id"))
             stem = library.clean_name(str(body.get("name") or "").strip() + ".x")[0]
             stem = stem or library.clean_name(" ".join(picture["prompt"].split())[:50] + ".x")[0] or "Artwork"
