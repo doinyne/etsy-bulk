@@ -9,7 +9,8 @@
   // ---------------------------------------------------------------- data
   LOS.data = { listings: [], byId: new Map(), sections: [], exported_at: null, loaded: false };
   LOS.loadListings = async function () {
-    const d = await LOS.api("/api/listings");
+    let d = await LOS.api("/api/listings");
+    if (d.due && await LOS.freshen()) d = await LOS.api("/api/listings");
     for (const l of d.listings) {
       const prices = l.variations.map((v) => +v.price).filter((n) => !isNaN(n));
       l.minPrice = prices.length ? Math.min(...prices) : 0;
@@ -35,23 +36,52 @@
     LOS.refreshState();
   };
 
-  LOS.downloadShop = async function () {
-    const st = await LOS.refreshState();
-    let discard = false;
-    if (st && st.pending_listings) {
-      const ok = await LOS.confirm(
-        `You have unsent changes on ${plural(st.pending_listings, "listing")}.\n\n` +
-        "Downloading your shop again throws those changes away. To keep them, send them first (Review Changes).",
-        { ok: "Download anyway", icon: "warn", title: "Download my shop" });
-      if (!ok) return;
-      discard = true;
-    }
-    await LOS.runJob("/api/refresh", { discard }, {
-      title: "Downloading your shop", verb: "Downloading listings, prices and sizes from Etsy...",
-      flyFrom: "globe", flyTo: "computer",
-      describe: (job) => el("div", { class: "note", text: `Done: ${plural(job.total || 0, "listing")} downloaded. A backup was saved too.` }),
-    });
+  /** What a download did to changes that haven't been sent. */
+  function downloadResult(job) {
+    const r = job.result || {}, lost = r.lost || [];
+    return el("div", { class: "job-notes" },
+      el("div", { class: "note", text: `Done: ${plural(r.listings || 0, "listing")} downloaded. A backup was saved too.` +
+        (r.kept ? ` Your ${plural(r.kept, "unsent change")} ${r.kept === 1 ? "was" : "were"} kept.` : "") }),
+      r.conflicts ? el("div", { class: "note warn", text: `${plural(r.conflicts, "thing")} you changed ${r.conflicts === 1 ? "was" : "were"} also changed on Etsy. Open Review Changes to choose which to keep.` }) : null,
+      lost.length ? el("div", { class: "note warn" }, el("p", { text: "Some changes couldn't be kept:" }),
+        ...lost.map((line) => el("p", { class: "selectable", text: line }))) : null);
+  }
+  const DOWNLOAD = { title: "Downloading your shop", verb: "Downloading listings, prices and sizes from Etsy...",
+    flyFrom: "globe", flyTo: "computer", describe: downloadResult };
+  LOS.downloadShop = () => LOS.runJob("/api/refresh", {}, DOWNLOAD);
+
+  // Etsy doesn't allow listings to be shown once the copy is 6 hours old, so a fresh one is
+  // fetched before then (the server decides when it's due). Unsent changes are kept.
+  let freshening = null, retryAfter = 0;
+  LOS.freshen = function () {
+    if (freshening) return freshening;
+    if (Date.now() < retryAfter || (LOS.state && !LOS.state.signed_in)) return Promise.resolve(false);
+    freshening = LOS.runJob("/api/refresh", { auto: true }, { ...DOWNLOAD,
+      title: "Getting the latest from Etsy",
+      verb: "Your copy of the shop is a few hours old, so we're getting a fresh one. Changes you haven't sent are kept.",
+      closeWhen: (job) => !(job.result || {}).conflicts && !((job.result || {}).lost || []).length,
+    }).then((job) => {
+      const ok = !!job && job.status === "done";
+      retryAfter = ok ? 0 : Date.now() + 15 * 60000; // don't keep asking while Etsy can't be reached
+      return ok;
+    }).finally(() => { freshening = null; });
+    return freshening;
   };
+  /** Shown in place of listings when the copy is too old and a fresh one couldn't be fetched. */
+  LOS.staleNote = () => {
+    const n = (LOS.state || {}).pending_listings;
+    return [el("p", { text: "Your copy of the shop is too old to show." }),
+      el("p", { class: "hint", text: "Etsy asks us to show listings only if they were fetched in the last 6 hours." +
+        (n ? ` Your unsent changes on ${plural(n, "listing")} are safe.` : "") }),
+      el("button", { class: "btn big", onclick: () => LOS.downloadShop() }, "Get the latest from Etsy")];
+  };
+  LOS.on("state", (st) => {
+    if (!st.due || document.hidden || freshening || (st.job && st.job.status === "running")) return;
+    const wins = [...LOS.WM.wins.values()];
+    if (wins.some((w) => w.modal)) return; // wait until they've finished with the dialog
+    if (!wins.some((w) => /^(shop|review|wizard|history|props-)/.test(w.id))) return void (LOS.data.loaded = false);
+    if (Date.now() >= retryAfter || (st.stale && !LOS.data.stale)) LOS.loadListings().catch(() => {});
+  });
 
   // ---------------------------------------------------------------- My Shop window
   LOS.register("shop", { title: "My Shop", short: "My Shop", icon: "shop", pin: 1, owns: (id) => id === "shop" || id.startsWith("props-"), open: openShop });
@@ -237,11 +267,12 @@
       [...view.sel].forEach((id) => { if (!ids.has(id)) view.sel.delete(id); });
       header();
       tbody.innerHTML = view.rows.map(rowHtml).join("");
-      const noShop = !LOS.data.exported_at;
+      const stale = LOS.data.stale, noShop = !LOS.data.exported_at || stale;
       empty.classList.toggle("hidden", !!view.rows.length);
       table.classList.toggle("hidden", noShop);
       empty.replaceChildren();
-      if (noShop) {
+      if (stale) empty.append(...LOS.staleNote());
+      else if (noShop) {
         empty.append(el("p", { text: "Your shop hasn't been downloaded yet." }),
           el("p", { class: "hint", text: "Download it once to see all your listings here. It takes about 2 minutes." }),
           el("button", { class: "btn big", onclick: () => LOS.downloadShop() }, "Download my shop"));
@@ -476,7 +507,8 @@
         try { await LOS.api("/api/discard", { listing_id: l.listing_id }); await LOS.loadListings(); LOS.refreshState(); w.close(true); openProps(l.listing_id); }
         catch (e) { LOS.error(e); }
       } });
-    const body = el("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } }, tabBar, panel,
+    const movedNote = el("div", { class: "note warn moved-note hidden", role: "status" });
+    const body = el("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } }, tabBar, panel, movedNote,
       el("div", { class: "buttons" }, el("span", { class: "left" }, discardBtn), okBtn,
         el("button", { class: "btn", text: "Cancel", onclick: () => w.close(true) }), applyBtn));
     const w = LOS.WM.open({ id, title: `${l.title.slice(0, 48)} - Properties`, icon: l.type === "download" ? "floppy" : "frame",
@@ -487,7 +519,9 @@
       if (LOS.WM.get(id) !== w) return openWindows.delete(l.listing_id);
       const now = LOS.data.byId.get(l.listing_id);
       if (!now || JSON.stringify(now) === opened) return;
-      if (Object.keys(collect()).length || uploads) {
+      const typed = collect();
+      if (Object.keys(typed).length || uploads) {
+        warnIfMoved(typed, now);
         // edits in progress stay, but photos Etsy has now must not be sent twice
         const sent = l.new_photos.filter((p) => !now.new_photos.includes(p));
         if (!sent.length) return;
@@ -506,6 +540,22 @@
       if (top && top !== w && LOS.WM.wins.has(top.id)) top.focus();
     };
     openWindows.set(l.listing_id, catchUp);
+
+    /** A fresh download brought a newer value for something being typed here: say so before it's saved over. */
+    function warnIfMoved(typed, now) {
+      const names = { title: "title", description: "description", tags: "tags", materials: "materials", section: "section",
+        state: "status", should_auto_renew: "auto-renew", shipping_profile_id: "shipping profile" };
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const moved = Object.keys(typed.listings ? typed.listings[l.listing_id] || {} : {}).filter((f) => !same(l[f], now[f])).map((f) => names[f] || f);
+      const sizes = typed.variations ? typed.variations[l.listing_id] || {} : {};
+      for (const [size, fields] of Object.entries(sizes)) {
+        const was = l.variations.find((v) => v.variation === size), is = now.variations.find((v) => v.variation === size);
+        if (!is) moved.push(`${size} (no longer on Etsy)`);
+        else if (Object.keys(fields).some((f) => !same(was[f], is[f]))) moved.push(size || "price or stock");
+      }
+      movedNote.classList.toggle("hidden", !moved.length);
+      movedNote.textContent = `Changed on Etsy while you were editing: ${moved.join(", ")}. Press OK to use what you've typed here, or Cancel and open the listing again to see what Etsy has.`;
+    }
 
     function validate() {
       const t = title.value.trim();

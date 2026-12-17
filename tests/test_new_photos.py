@@ -110,11 +110,13 @@ def test_waiting_photos_can_be_seen_only_with_the_token(downloaded, shop):  # no
     assert downloaded.call("GET", "/api/new-photo?name=..%2Fconfig.json")[0] == 404
 
 
-def test_command_line_preview_lists_them_and_a_download_clears_them(shop):
+def test_command_line_preview_lists_them_and_a_download_keeps_them(shop):
     import etsy_bulk as eb
     shop.run("export")
     eb.save_new_photos({str(shop.ids("leopard")): [add_file(shop, "a.jpg")]})
     assert "new photos: a.jpg" in shop.run("apply").out
     assert len(shop.fake.images[shop.ids("leopard")]) == 2
     shop.run("export")
+    assert "new photos: a.jpg" in shop.run("apply").out
+    shop.run("export", "--discard")
     assert "Nothing to change" in shop.run("apply").out

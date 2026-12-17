@@ -49,8 +49,12 @@ PHOTO_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
 # Logging in, when BatchwiseLab runs on a server (see --password-file)
 SESSION_COOKIE = "leopardos_session"  # the old name: changing it would log everyone off
 # The only files anyone can see without logging on.
-PUBLIC_FILES = {"/privacy": "/privacy.html", "/logo.svg": "/logo.svg", "/wordmark.svg": "/wordmark.svg",
+PUBLIC_FILES = {"/privacy": "/privacy.html", "/terms": "/terms.html", "/logo.svg": "/logo.svg", "/wordmark.svg": "/wordmark.svg",
                 "/apple-touch-icon.png": "/apple-touch-icon.png"}
+# Change this with the date in web/terms.html when the terms change in a way that matters: everyone is asked again.
+TERMS_VERSION = "2026-12-17"
+ETSY_NOTICE = ("The term 'Etsy' is a trademark of Etsy, Inc. This Application uses Etsy's API, "
+               "but is not endorsed or certified by Etsy.")  # Etsy's own words: don't change them
 SESSION_SECONDS = 30 * 24 * 3600   # stay logged in on a phone for 30 days
 MAX_FAILURES = 5                    # wrong passwords from one address...
 LOCKOUT_SECONDS = 15 * 60           # ...within this time lock it out for a while
@@ -138,7 +142,7 @@ class App:
     def __init__(self, demo=False, save_demo=None, password=None, public_host=None, state_file=None):
         self.demo, self.save_demo = demo, save_demo
         self.token = secrets.token_urlsafe(24)
-        self.lock = threading.RLock()
+        self.lock = eb.FILES_LOCK  # so nothing is read while a download is swapped in
         self.job = None
         self.server = None
         self.library = library.Library(hosted=bool(public_host))
@@ -216,6 +220,31 @@ class App:
             if self.sessions.pop(self._key(sid), None):
                 self._save_logins()
 
+    # -- terms of use ---------------------------------------------------------
+    @staticmethod
+    def _terms():
+        try:
+            with open(os.path.join(eb.HERE, "terms.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}  # none yet, or unreadable: ask again
+
+    def terms_ok(self, who):
+        record = self._terms().get(who)
+        return isinstance(record, dict) and record.get("version") == TERMS_VERSION
+
+    def accept_terms(self, who, body):
+        if body.get("version") != TERMS_VERSION:
+            raise Problem("The terms have just changed. Refresh the page to read the new ones.")
+        with self.lock:
+            path = os.path.join(eb.HERE, "terms.json")
+            accepted = {**self._terms(), who: {"version": TERMS_VERSION, "accepted": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}}
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(accepted, f, indent=1)
+            os.replace(path + ".tmp", path)
+        return {"ok": True}
+
     # -- jobs ----------------------------------------------------------------
     def start(self, kind, fn):
         with self.lock:
@@ -233,7 +262,17 @@ class App:
     def snapshot(self):
         return eb.load_snapshot()
 
+    @staticmethod
+    def freshness(snap):
+        """due: time to fetch a fresh copy. stale: too old to show (Etsy's 6-hour rule)."""
+        age = eb.snapshot_age(snap) if snap else 0
+        return {"due": age >= eb.REFRESH_AFTER, "stale": age >= eb.MAX_AGE}
+
     def state(self):
+        with self.lock:
+            return self._shop_state()
+
+    def _shop_state(self):
         snap = self.snapshot()
         configured = os.path.exists(eb.CONFIG_FILE)
         pending = problems = 0
@@ -241,13 +280,14 @@ class App:
             with self.lock:
                 lc, ic, probs = eb.plan_changes(snap)
                 photos, photo_probs = eb.plan_photos(snap)
-            pending = len(set(lc) | set(ic) | set(photos))
+                held = {c["listing_id"] for c in eb.find_conflicts(snap)}
+            pending = len(set(lc) | set(ic) | set(photos) | held)
             problems = len(probs) + len(photo_probs)
         return {
             "demo": self.demo, "configured": configured, "hosted": bool(self.password),
             "signed_in": os.path.exists(eb.TOKEN_FILE),
             "shop_name": snap.get("shop_name") or ("TheLeopardsPrints" if self.demo else None),
-            "exported_at": snap.get("exported_at"),
+            "exported_at": snap.get("exported_at"), **self.freshness(snap),
             "listing_count": len(snap.get("listings", {})),
             "pending_listings": pending, "problems": problems,
             "folder": eb.HERE,
@@ -255,9 +295,16 @@ class App:
         }
 
     def listings(self):
+        with self.lock:
+            return self._listings()
+
+    def _listings(self):
         snap = self.snapshot()
         if not snap or not os.path.exists(eb.LISTINGS_CSV):
-            return {"listings": [], "sections": [], "exported_at": None}
+            return {"listings": [], "sections": [], "exported_at": None, "due": False, "stale": False}
+        fresh = self.freshness(snap)
+        if fresh["stale"]:
+            return {"listings": [], "sections": [], "exported_at": snap.get("exported_at"), **fresh}
         secmap = {int(k): v for k, v in snap["sections"].items()}
         with self.lock:
             rows = eb.read_csv(eb.LISTINGS_CSV)
@@ -265,6 +312,7 @@ class App:
             lc, ic, problems = eb.plan_changes(snap)
             new_photos = eb.load_new_photos()
             problems += eb.plan_photos(snap)[1]
+            held = {c["listing_id"] for c in eb.find_conflicts(snap)}
         variations = {}
         for v in vrows:
             variations.setdefault(v["listing_id"], []).append({
@@ -292,15 +340,21 @@ class App:
                 "variations": variations.get(lid, []),
                 "original_state": orig.get("state", ""),
                 "new_photos": new_photos.get(lid, []),
-                "changed": lid in lc or lid in ic or lid in new_photos, "problems": probs.get(lid, []),
+                "changed": lid in lc or lid in ic or lid in new_photos or lid in held, "problems": probs.get(lid, []),
             })
         return {"listings": out, "sections": sorted(secmap.values()),
-                "exported_at": snap.get("exported_at")}
+                "exported_at": snap.get("exported_at"), **fresh}
 
     def review(self):
+        with self.lock:
+            return self._review()
+
+    def _review(self):
         snap = self.snapshot()
-        if not snap:
-            return {"listings": [], "problems": [], "counts": {"listings": 0, "changes": 0, "problems": 0}}
+        stale = self.freshness(snap)["stale"]
+        if not snap or stale:
+            return {"listings": [], "problems": [], "stale": stale,
+                    "counts": {"listings": 0, "changes": 0, "problems": 0}}
         secmap = {int(k): v for k, v in snap["sections"].items()}
         with self.lock:
             lc, ic, problems = eb.plan_changes(snap)
@@ -342,14 +396,16 @@ class App:
             group(lid)["changes"].append({"kind": "photos", "field": "photos", "label": "new photos",
                                           "old": "", "new": names})
         plist = []
+        held = {eb.conflict_text(c): c for c in eb.find_conflicts(snap)}
         for p in problems:
             m = re.match(r"(\d+)", p)
             lid = m.group(1) if m else ""
             plist.append({"listing_id": lid,
                           "title": snap["listings"].get(lid, {}).get("title", ""),
-                          "message": p[len(lid):].lstrip(" :") if lid else p})
+                          "message": p[len(lid):].lstrip(" :") if lid else p,
+                          "conflict": held.get(p) and {k: held[p][k] for k in ("listing_id", "variation", "field")}})
         changes = sum(len(g["changes"]) for g in groups.values())
-        return {"listings": list(groups.values()), "problems": plist,
+        return {"listings": list(groups.values()), "problems": plist, "stale": False,
                 "activations": activations,
                 "counts": {"listings": len(groups), "changes": changes, "problems": len(plist)}}
 
@@ -436,6 +492,7 @@ class App:
                 eb.write_csv(eb.VARIATIONS_CSV, eb.VARIATION_COLS, vrows)
             if photos:
                 eb.save_new_photos({**eb.load_new_photos(), **photos})
+            eb.forget_settled_conflicts(self.snapshot())
         return {"ok": True}
 
     def discard(self, body):
@@ -480,6 +537,17 @@ class App:
                     for f in ([field] if field else sorted(VARIATION_FIELDS)):
                         r[f] = csv_value(orig[f])
                 eb.write_csv(eb.VARIATIONS_CSV, eb.VARIATION_COLS, vrows)
+            eb.forget_settled_conflicts(snap)
+        return {"ok": True}
+
+    def settle(self, body):
+        """An edit and Etsy both changed the same thing: keep "mine" or "etsy"."""
+        self.busy()
+        if body.get("keep") not in ("mine", "etsy"):
+            raise Problem("Choose which one to keep.")
+        which = {k: str(body.get(k) or "") for k in ("listing_id", "variation", "field")}
+        if not eb.settle_conflict(which, body["keep"] == "mine"):
+            raise Problem("That's already been settled. Refresh to see the latest.")
         return {"ok": True}
 
     def save_keys(self, body):
@@ -517,11 +585,21 @@ class App:
 
     # -- actions that talk to Etsy (background jobs) ---------------------------
     def refresh(self, body):
-        st = self.state()
-        if st["pending_listings"] and not body.get("discard"):
-            raise Problem(f"You have unsent changes on {st['pending_listings']} listing(s). "
-                          f"Downloading again would throw them away.")
-        return self.start("Download my shop", lambda: eb.cmd_export(argparse.Namespace()))
+        """Fetch the shop again. Edits that haven't been sent are kept unless discard is set.
+        With auto (the page noticed the copy is old), do nothing if it's being or been done."""
+        kind = "Download my shop"
+        with self.lock:
+            if body.get("auto") and self.job and self.job.kind == kind and (
+                    self.job.status == "running" or not self.freshness(self.snapshot())["due"]):
+                return self.job.summary()
+            return self.start(kind, lambda: eb.cmd_export(argparse.Namespace(discard=bool(body.get("discard")))))
+
+    def tidy(self):
+        """Delete old backups now and every 6 hours, for a server that runs for months."""
+        eb.prune_backups()
+        timer = threading.Timer(6 * 3600, self.tidy)
+        timer.daemon = True
+        timer.start()
 
     def send(self, body):
         return self.start("Send changes to Etsy",
@@ -700,14 +778,14 @@ def login_page(message=""):
     <input class="user" name="username" value="leopardos" autocomplete="username" tabindex="-1" aria-hidden="true">
     <input type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required autofocus>
     <button type="submit">OK</button>
-    <p class="foot"><a href="/privacy">Privacy policy</a></p>
+    <p class="foot"><a href="/terms">Terms of use</a> &nbsp; <a href="/privacy">Privacy policy</a></p>
+    <p class="foot">{ETSY_NOTICE}</p>
   </div>
 </form></body></html>""".encode()
 
 
 def make_handler(app, port_holder):
     routes_get = {
-        "/api/state": lambda q: app.state(),
         "/api/listings": lambda q: app.listings(),
         "/api/review": lambda q: app.review(),
         "/api/history": lambda q: app.history(),
@@ -716,7 +794,7 @@ def make_handler(app, port_holder):
         "/api/ai": lambda q: app.studio.status(),
     }
     routes_post = {
-        "/api/edits": app.edit, "/api/discard": app.discard, "/api/keys": app.save_keys,
+        "/api/edits": app.edit, "/api/discard": app.discard, "/api/settle": app.settle, "/api/keys": app.save_keys,
         "/api/upload": app.upload, "/api/refresh": app.refresh, "/api/send": app.send,
         "/api/signin": app.sign_in, "/api/check-new": app.check_new, "/api/create": app.create,
         "/api/check-scratch": app.check_scratch, "/api/create-scratch": app.create_scratch,
@@ -762,6 +840,13 @@ def make_handler(app, port_holder):
                 return ""
             morsel = jar.get(SESSION_COOKIE)
             return morsel.value if morsel else ""
+
+        def _who(self):
+            """Who accepts the terms: this log-on, or whoever uses this computer."""
+            return app._key(self._sid()) if app.password else "this computer"
+
+        def _state(self):
+            return {**app.state(), "terms_version": TERMS_VERSION, "terms_accepted": app.terms_ok(self._who())}
 
         def _signed_in(self):
             return not app.password or app.session_ok(self._sid())
@@ -837,6 +922,8 @@ def make_handler(app, port_holder):
                 if path.startswith("/api/log/"):
                     return self._run(app.log, path[len("/api/log/"):])
                 query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                if path == "/api/state":
+                    return self._run(self._state)
                 if path == "/api/photos":
                     return self._run(app.photos, query.get("id"))
                 if path == "/api/new-photo":  # one added here, that Etsy doesn't have yet
@@ -868,7 +955,7 @@ def make_handler(app, port_holder):
                 return self._log_out()  # on a server, Shut Down just logs you off
             if path in ("/api/library/add", "/api/library/preview"):
                 return self._run(self._library_upload, path)
-            if path not in routes_post:
+            if path not in routes_post and path != "/api/terms":
                 return self._send(404, {"error": "not found"})
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -877,6 +964,8 @@ def make_handler(app, port_holder):
                 body = json.loads(self.rfile.read(n) or b"{}")
             except (ValueError, json.JSONDecodeError):
                 return self._send(400, {"error": "Bad request."})
+            if path == "/api/terms":
+                return self._run(app.accept_terms, self._who(), body)
             self._run(routes_post[path], body)
 
         def _library_upload(self, path):
@@ -1061,6 +1150,7 @@ def main(argv=None):
         os.makedirs(eb.HERE, exist_ok=True)
         app = App(password=password, public_host=args.public_host, state_file=state_file)
 
+    app.tidy()
     server, url = serve(app, args.port)
     if args.public_host:
         url = f"https://{args.public_host}/"

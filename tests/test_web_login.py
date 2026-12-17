@@ -243,3 +243,17 @@ def test_without_a_password_nothing_changes(web):
     # on your own computer there's no log-on page and the state says so
     assert web.get("/api/state")["hosted"] is False
     assert web.call("GET", "/login", token=False)[0] == 404
+
+
+def test_the_terms_are_public_and_accepted_once_for_each_log_on(hosted, monkeypatch):
+    app, visitor = hosted
+    v = visitor()
+    assert v.request("GET", "/terms", token=False)[0] == 200 and b'href="/terms"' in v.request("GET", "/login", token=False)[2]
+    assert v.request("POST", "/api/terms")[0] == 401
+    one, two = app.log_in("a", PASSWORD)[0], app.log_in("b", PASSWORD)[0]
+    app.accept_terms(app._key(one), {"version": etsy_web.TERMS_VERSION})
+    assert app.terms_ok(app._key(one)) and not app.terms_ok(app._key(two))
+    with pytest.raises(etsy_web.Problem):
+        app.accept_terms(app._key(two), {"version": "2020-01-01"})
+    monkeypatch.setattr(etsy_web, "TERMS_VERSION", "2030-01-01")  # new terms: everyone is asked again
+    assert not app.terms_ok(app._key(one))

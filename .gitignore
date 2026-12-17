@@ -11,6 +11,7 @@ demo/
 /library/
 /studio/
 /ai.json
+/terms.json
 .pytest_cache/
 dist/
 build/

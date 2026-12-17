@@ -15,7 +15,7 @@
       el("div", { class: "hint", text: "Every time something is sent to Etsy, it's recorded here. Click a line to see the details." }),
       logList, detail);
     const backupsPanel = el("div", { style: { display: "flex", flexDirection: "column", gap: "6px", height: "100%" } },
-      el("div", { class: "hint", text: "Every download of your shop saves a backup copy. If you ever need an old title, price or description, it's in one of these files (in the backups folder)." }),
+      el("div", { class: "hint", text: "Every download of your shop saves a backup copy, kept for 30 days (the newest is always kept). If you ever need an old title, price or description, it's in one of these files (in the backups folder)." }),
       backups,
       el("div", {}, el("button", { class: "btn", text: "Open my files folder", onclick: () => LOS.api("/api/open-folder", {}).catch(LOS.error) })));
     const tabs = el("div", { class: "tabs" });
@@ -83,6 +83,7 @@
   LOS.openConnection = openConnection;
   // a new tab, so reading it doesn't close BatchwiseLab or lose what's been typed
   const PRIVACY_LINK = "<a href='/privacy' target='_blank' rel='noopener'>Privacy policy</a>";
+  const TERMS_LINK = "<a href='/terms' target='_blank' rel='noopener'>Terms of use</a>";
   let connectionDraw = null;
   LOS.on("state", (st) => { if (connectionDraw && LOS.WM.get("connection")) connectionDraw(st); });
 
@@ -100,7 +101,7 @@
     const signBtn = el("button", { class: "btn default", text: "Sign in to Etsy", onclick: signIn });
     const dlBtn = el("button", { class: "btn", text: "Download my shop", onclick: () => LOS.downloadShop() });
     const privacy = el("div", { class: "hint", style: { marginTop: "8px" }, html:
-      `By connecting, BatchwiseLab will store a copy of your shop's listings ${LOS.state?.hosted ? "on its server" : "on this computer"}. ${PRIVACY_LINK}` });
+      `By connecting, BatchwiseLab will store a copy of your shop's listings ${LOS.state?.hosted ? "on its server" : "on this computer"}. ${PRIVACY_LINK}<br><br>${LOS.h(LOS.ETSY_NOTICE)}` });
     const body = el("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } },
       el("fieldset", {}, el("legend", { text: "Status" }), info),
       keysBox,
@@ -226,7 +227,8 @@
       "Review Changes lists every change, old value crossed out and new value in green. Click undo to drop a single change.",
       "Problems (for example a title that's too long) are listed at the top with a Fix button. They're skipped until fixed.",
       "If Etsy turns a change down, press Fix next to it to open the listing. For example, a draft needs a photo before it can go live: add one, press OK, then send again.",
-      "If a listing was changed on Etsy after your download, it's skipped so the newer change isn't overwritten. Download your shop again and redo it."]],
+      "If a listing was changed on Etsy after your download, it's skipped so the newer change isn't overwritten. Download your shop again: your change is kept, and Review Changes asks which one to use.",
+      "BatchwiseLab gets a fresh copy of your shop every few hours while you're using it, because Etsy doesn't allow older copies to be shown. Changes you haven't sent are kept."]],
     add: ["Adding listings", [
       "Open Add Listings and choose how to start.",
       "Start from scratch: add photos, a title, a description, tags, sizes and prices on one page. Delivery, category and the other shop details are filled in from your shop, and your choices are remembered for next time.",
@@ -253,7 +255,9 @@
     trouble: ["If something goes wrong", [
       "Every action is recorded in History. Failed changes stay in Review Changes so you can try again.",
       "If Etsy says your sign-in has expired, open Control Panel > Etsy Connection and sign in again.",
-      "If you see 'Something unexpected went wrong', send the problem report (in History, or the logs folder) to whoever set this up for you."]],
+      "If you see 'Something unexpected went wrong', email us the problem report (in History, or the logs folder)."]],
+    support: ["Contact us", ["Email us with any question or problem. Say what you were doing and what happened, and add a screenshot if you can. Never send passwords or keys.",
+      "Etsy doesn't provide support for BatchwiseLab."], () => el("p", {}, "Email: ", LOS.supportLink())],
   };
   LOS.register("help", { title: "Help", icon: "help", start: true, open: openHelp });
   function openHelp(topic) {
@@ -262,8 +266,8 @@
     const list = el("div", { class: "listview" });
     const text = el("div", { class: "words sunken selectable" });
     const show = (k) => {
-      const [title, paras] = TOPICS[k] || TOPICS.start;
-      text.replaceChildren(el("h2", { text: title, style: { marginTop: "0" } }), ...paras.map((p) => el("p", { text: p })));
+      const [title, paras, more] = TOPICS[k] || TOPICS.start;
+      text.replaceChildren(el("h2", { text: title, style: { marginTop: "0" } }), ...paras.map((p) => el("p", { text: p })), ...(more ? [more()] : []));
       LOS.toTop(text);
       list.querySelectorAll("tr").forEach((tr) => tr.classList.toggle("sel", tr.dataset.k === k));
     };
@@ -282,7 +286,9 @@
       "<p>Your whole shop, one batch at a time.</p>" +
       `<p>Listings available: ${LOS.h(LOS.state?.listing_count ?? 0)}<br>Mode: ${LOS.state?.demo ? "practice (pretend shop)" : "your real Etsy shop"}</p>` +
       `<p class='hint'>Edits are saved ${LOS.state?.hosted ? "on the BatchwiseLab server" : "on this computer"} and only sent to Etsy when you say so.</p>` +
-      `<p>${PRIVACY_LINK}</p>` }) });
+      `<p>Help and support: ${LOS.supportLink().outerHTML}</p>` +
+      `<p>${TERMS_LINK} &nbsp; ${PRIVACY_LINK}</p>` +
+      `<p class='hint'>${LOS.h(LOS.ETSY_NOTICE)}</p>` }) });
 
   // ---------------------------------------------------------------- Shut Down
   LOS.register("shutdown", { title: "Shut Down", icon: "shutdown", open: async () => {

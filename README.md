@@ -70,7 +70,7 @@ Choose **3  Send my spreadsheet edits to Etsy**. The tool lists every change it 
 
 If it looks right, type **yes** and press Enter. To stop, just press Enter.
 
-Every update is recorded in the `logs` folder. **Download your shop again (option 2) before your next batch of edits**, so the tool compares against what's on Etsy now.
+Every update is recorded in the `logs` folder. **Download your shop again (option 2) before your next batch of edits**, so the tool compares against what's on Etsy now. Edits you haven't sent are kept. If Etsy has a newer value for something you edited, the tool asks which one to use before sending. To throw your edits away instead, delete `listings.csv` and `variations.csv` before you download.
 
 As a safety check, the tool won't overwrite a newer change. If a listing's prices, or a detail you're changing (such as its title), were changed on Etsy after your download, it skips that listing. If you run option 3 twice, changes that already went through aren't sent again.
 
@@ -106,14 +106,14 @@ To hide a listing but keep it, set its `state` to `inactive` in `listings.csv` a
 1. Put one `listing_id` per row in `delete_listings.csv`. If the file doesn't exist yet, choosing option 5 creates it.
 2. Choose **5  Delete the listings**. The tool lists them and asks you to type, for example, `DELETE 12` to confirm. Anything else cancels.
 
-Deleted listings can't be restored on Etsy. Their full details stay in the `backups` folder, so you could recreate one as a new listing.
+Deleted listings can't be restored on Etsy. Their full details stay in the `backups` folder for 30 days, so you could recreate one as a new listing.
 
 ---
 
 ## If something goes wrong
 - **"Your Etsy sign-in has expired":** choose **1** to sign in again.
 - **A row was skipped:** the reason is shown. Fix that row and send your edits again. Rows that already went through won't be sent twice.
-- **To undo a change:** every download is saved in the `backups` folder. The old values are there, and you can copy them back into the spreadsheet.
+- **To undo a change:** every download is saved in the `backups` folder for 30 days (the newest is always kept). The old values are there, and you can copy them back into the spreadsheet.
 - **"Something unexpected went wrong":** send the `error_…` file from the `logs` folder to whoever set the tool up for you.
 - **Weird characters in Excel:** open the file with Data → From Text/CSV and choose UTF-8.
 
@@ -134,6 +134,8 @@ The grey bar at the bottom holds the five everyday programs:
 **Start** has everything else: the Library, your open windows, Help, About, and Shut Down. Trends and Orders are listed there too; they aren't ready yet, and each one says so when you open it.
 
 **Library** keeps the files you print from: pictures, design files (PDF, PSD, AI and more), text and fonts, up to 200 MB each. They're stored exactly as you add them, in the `library` folder next to your spreadsheets. Open a picture to see how big it can be printed. In **Add Listings**, press **From Library** to use your pictures as listing photos: print-sized ones are sent as a smaller copy (2000 pixels on the short side), so the full-size print file never goes on Etsy. Keep your own copy of important artwork too.
+
+The first time you open it, and whenever the terms of use change, BatchwiseLab asks you to accept them. For help, see **Contact us** in Help.
 
 **Design Studio** makes artwork and text (sayings, poems, titles and listing descriptions) with your own AI account: OpenRouter (one account for dozens of AIs), OpenAI, Google Gemini, or any AI that works the same way as OpenAI's. You can connect **Claude** too, for text: it can't make pictures. **Improve my words** turns a rough idea for a picture into a fuller description for you to check. Press **AI Accounts**, paste in a key from the company's website, describe a picture and save the ones you like to the Library. The company charges you directly for everything you make, so set a spending limit there. A ChatGPT, Gemini or Claude subscription usually isn't enough: you need a key, which is paid for separately. Keys are kept in `ai.json` next to your spreadsheets; never share that file. Accounts can't be connected on the shared website, only on your own computer. Etsy asks sellers to say when AI helped make an item.
 
