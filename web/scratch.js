@@ -105,7 +105,7 @@
             one.sizes.push(newSize(one.sizes[one.sizes.length - 1]));
             drawPrices();
             const names = prices.querySelectorAll('input[aria-label="Size"]');
-            names[names.length - 1].focus();
+            LOS.focus(names[names.length - 1]);
           } }), el("span", { class: "hint", text: "Only one size? Just type its price." })));
     }
 

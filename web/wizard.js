@@ -51,7 +51,6 @@
       if (step === 4) return create();
       st.step = step;
       render();
-      page.scrollTop = 0;
     }
     function begin(scratch) {
       st.scratch = scratch;
@@ -63,6 +62,7 @@
         description: i.description, tags: i.tags, section: i.section, images: i.photos.map((p) => p.path) }));
     }
 
+    let shown = 0; // the step on screen: moving to another one starts at its top
     function render() {
       back.disabled = st.step === 0 || st.step >= 4;
       next.classList.toggle("hidden", st.step === 0); // you go on by picking one of the two ways
@@ -72,8 +72,10 @@
       page.replaceChildren(...(st.scratch && st.step ? { 2: scratchPage, 3: checkScratch }[st.step] : [welcome, chooseTemplate, editItems, checkPage][st.step])());
       art.classList.toggle("hidden", st.step === 2 || (st.scratch && st.step === 3)); // forms get the whole width
       page.classList.toggle("roomy", st.step === 2 || (st.scratch && st.step === 3));
-      const f = page.querySelector("[autofocus]");
-      if (f) f.focus();
+      if (shown !== st.step) LOS.toTop(page);
+      shown = st.step;
+      const f = page.querySelector("[data-focus]");
+      if (f) LOS.focus(f);
     }
 
     function welcome() {

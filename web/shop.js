@@ -94,8 +94,8 @@
       el("span", { class: "sep" }),
       tool("price", "Prices", () => bulk("prices")), tool("stock", "Stock", () => bulk("stock")),
       tool("find", "Replace", () => bulk("replace"), true, "Find and replace"),
-      tool("tags", "Tags", () => bulk("tags")), tool("text", "Text", () => bulk("text"), true, "Add text to descriptions"),
-      tool("section", "Section", () => bulk("section"), true, "Move to section"),
+      tool("tags", "Tags", () => bulk("tags")), tool("text", "Text", () => bulk("text"), true, "Edit descriptions"),
+      tool("section", "Section", () => bulk("section"), true, "Move to an existing section"),
       tool("live", "Live", () => bulk("live"), true, "Make live"), tool("hide", "Hide", () => bulk("hide")),
       tool("trash", "Delete", () => deleteDialog(selected())),
       el("span", { class: "sep" }),
@@ -148,8 +148,8 @@
           { label: "Set stock...", icon: "stock", disabled: none, action: () => bulk("stock") },
           { label: "Find and replace...", icon: "find", disabled: none, action: () => bulk("replace") },
           { label: "Add or remove tags...", icon: "tags", disabled: none, action: () => bulk("tags") },
-          { label: "Add text to descriptions...", icon: "text", disabled: none, action: () => bulk("text") },
-          { label: "Move to section...", icon: "section", disabled: none, action: () => bulk("section") },
+          { label: "Edit descriptions...", icon: "text", disabled: none, action: () => bulk("text") },
+          { label: "Move to an existing section...", icon: "section", disabled: none, action: () => bulk("section") },
           "-",
           { label: "Make live...", icon: "live", disabled: none, action: () => bulk("live") },
           { label: "Hide...", icon: "hide", disabled: none, action: () => bulk("hide") },
@@ -279,7 +279,7 @@
     function selected() { return LOS.data.listings.filter((l) => view.sel.has(l.listing_id)); }
     function selectAll() { view.rows.forEach((l) => view.sel.add(l.listing_id)); paint(); }
     function openSelected() { selected().slice(0, 8).forEach((l) => openProps(l.listing_id)); }
-    function bulk(kind) { const s = selected(); if (s.length) bulkDialog(kind, s); }
+    function bulk(kind) { const s = selected(); if (s.length) kind === "text" ? LOS.editDescriptions(s) : bulkDialog(kind, s); }
 
     function focusRow(i, extend, toggle) {
       if (!view.rows.length) return;
@@ -385,7 +385,7 @@
       ...LOS.data.sections.map((s) => el("option", { value: s, text: s })));
     section.value = draft.section;
     const renew = el("input", { type: "checkbox", checked: draft.should_auto_renew });
-    const shipping = el("input", { type: "text", value: draft.shipping_profile_id, style: { width: "140px" } });
+    const shipping = el("input", { type: "text", value: draft.shipping_profile_id, inputmode: "numeric", style: { width: "140px" } });
     const desc = el("textarea", { rows: 9, text: draft.description });
     const tags = tagBox(draft.tags, { max: TAGS_MAX, len: TAG_LEN, label: "tags" });
     const materials = tagBox(draft.materials, { label: "materials" });
@@ -394,6 +394,7 @@
       el("label", { text: "Title:" }), el("div", { class: "row" }, el("div", { class: "grow" }, title), titleCount),
       el("label", { text: "Status:" }), el("div", {}, el("div", { class: "row" }, status), feeNote),
       el("label", { text: "Section:" }), el("div", { class: "row" }, section),
+      el("span"), el("div", { class: "hint", text: "These are the sections already in your shop. To add a new one, create it on Etsy, then download your shop again." }),
       el("label", { class: "top", text: "Tags:" }), tags.el,
       el("label", { class: "top", text: "Materials:" }), materials.el,
       el("label", { class: "top", text: "Description:" }), desc,
@@ -404,7 +405,7 @@
     // Sizes tab
     const sizeRows = draft.variations.map((v) => {
       const price = el("input", { type: "text", value: v.price, inputmode: "decimal", "aria-label": "Price" });
-      const qty = el("input", { type: "number", value: v.quantity, min: 0, max: 999, "aria-label": "Quantity" });
+      const qty = el("input", { type: "number", inputmode: "numeric", value: v.quantity, min: 0, max: 999, "aria-label": "Quantity" });
       const sku = el("input", { type: "text", value: v.sku, "aria-label": "SKU" });
       const on = el("input", { type: "checkbox", checked: v.is_enabled, "aria-label": "Available" });
       const err = el("div", { class: "err" });
@@ -443,7 +444,7 @@
     const show = (name) => {
       tabBar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.textContent === name));
       panel.replaceChildren(typeof panels[name] === "function" ? panels[name]() : panels[name]);
-      panel.scrollTop = 0;
+      LOS.toTop(panel);
     };
     Object.keys(panels).forEach((n) => tabBar.append(el("button", { role: "tab", text: n, onclick: () => show(n) })));
     show("General");
@@ -544,10 +545,13 @@
   LOS.tagBox = tagBox;
   function tagBox(values, { max, len, label }) {
     let items = [...values];
-    const input = el("input", { type: "text", placeholder: `Add ${label}: type and press Enter`, "aria-label": "Add " + label });
+    const input = el("input", { type: "text", enterkeyhint: "done",
+      placeholder: LOS.isPocket() ? `Add ${label}` : `Add ${label}, then Enter`, "aria-label": "Add " + label });
+    const tip = el("div", { class: "hint pocket-only tag-tip", text: `Type a comma after each one to add it. You'll see your ${label} appear in the box.` });
     const counter = el("div", { class: "counter" });
     const box = el("div", { class: "tagbox", onclick: () => input.focus() });
-    const wrap = el("div", {}, box, counter);
+    const wrap = el("div", {}, tip, box, counter);
+    box.append(input);
     const api = { el: wrap, value: () => items, onchange: null,
       problems: () => {
         const p = [];
@@ -556,20 +560,26 @@
         return p;
       } };
     const draw = () => {
-      box.replaceChildren(...items.map((t, i) => el("span", { class: "tag" + (len && t.length > len ? " bad" : ""), title: len && t.length > len ? `Over ${len} characters` : "" },
-        t, el("button", { "aria-label": "Remove " + t, text: "×", onclick: (e) => { e.stopPropagation(); items.splice(i, 1); draw(); } }))), input);
+      // the text box stays where it is: moving it would close a phone's keyboard
+      while (box.firstChild !== input) box.firstChild.remove();
+      input.before(...items.map((t, i) => el("span", { class: "tag" + (len && t.length > len ? " bad" : ""), title: len && t.length > len ? `Over ${len} characters` : "" },
+        t, el("button", { "aria-label": "Remove " + t, text: "×", onclick: (e) => { e.stopPropagation(); items.splice(i, 1); draw(); } }))));
       counter.textContent = max ? `${items.length}/${max} ${label}` : "";
       counter.classList.toggle("over", !!max && items.length > max);
       api.onchange && api.onchange();
     };
-    const add = () => {
-      const parts = input.value.split(",").map((s) => s.trim()).filter(Boolean);
+    const add = (rest = "") => {
+      const parts = (rest ? input.value.slice(0, -rest.length) : input.value).split(/[,，]/).map((s) => s.trim()).filter(Boolean);
       for (const p of parts) if (!items.some((t) => t.toLowerCase() === p.toLowerCase())) items.push(p);
-      input.value = "";
+      input.value = rest.trimStart();
       draw();
     };
+    // phone keyboards don't say which key was pressed, so commas are looked for in the text itself
+    input.addEventListener("input", () => {
+      if (/[,，]/.test(input.value)) add(input.value.match(/[^,，]*$/)[0]);
+    });
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); }
+      if (e.key === "Enter") { e.preventDefault(); add(); }
       else if (e.key === "Backspace" && !input.value && items.length) { items.pop(); draw(); }
     });
     input.addEventListener("blur", () => { if (input.value.trim()) add(); });
@@ -600,7 +610,7 @@
       C.size = sizeSel();
       C.how = el("select", {}, el("option", { value: "pct", text: "Change by a percentage" }),
         el("option", { value: "amt", text: "Change by an amount (£)" }), el("option", { value: "set", text: "Set to an exact price (£)" }));
-      C.value = el("input", { type: "number", value: "10", step: "0.01", style: { width: "90px" } });
+      C.value = el("input", { type: "number", inputmode: "decimal", value: "10", step: "0.01", style: { width: "90px" } });
       C.dir = el("select", {}, el("option", { value: "1", text: "Increase" }), el("option", { value: "-1", text: "Decrease" }));
       C.round = el("select", {}, ...Object.entries(ROUNDING).map(([k, v]) => el("option", { value: k, text: v })));
       spec = { title: "Change prices", icon: "price", controls: el("div", { class: "form" },
@@ -630,7 +640,7 @@
         } };
     } else if (kind === "stock") {
       C.size = sizeSel();
-      C.value = el("input", { type: "number", value: "10", min: 0, max: 999, style: { width: "90px" } });
+      C.value = el("input", { type: "number", inputmode: "numeric", value: "10", min: 0, max: 999, style: { width: "90px" } });
       spec = { title: "Set stock", icon: "stock", controls: el("div", { class: "form" },
         el("label", { text: "Which sizes:" }), C.size, el("label", { text: "Quantity:" }), C.value),
         compute() {
@@ -696,24 +706,10 @@
           if (over) warn.push(`${plural(over, "listing")} would have more than 13 tags, so they're left out. Remove some tags from them first.`);
           return { out, warn };
         } };
-    } else if (kind === "text") {
-      C.text = el("textarea", { rows: 4, placeholder: "e.g. Printed on 260gsm archival paper.", autofocus: true });
-      C.where = el("select", {}, el("option", { value: "end", text: "At the end" }), el("option", { value: "start", text: "At the start" }));
-      spec = { title: "Add text to descriptions", icon: "text", controls: el("div", { class: "form" },
-        el("label", { class: "top", text: "Text to add:" }), C.text, el("label", { text: "Where:" }), C.where),
-        compute() {
-          const t = C.text.value.trim(), out = [];
-          if (!t) return { out, warn: ["Type the text to add."] };
-          for (const l of ls) {
-            const nv = C.where.value === "end" ? `${l.description.trimEnd()}\n\n${t}` : `${t}\n\n${l.description.trimStart()}`;
-            out.push({ l, field: "description", old: l.description, now: nv, value: nv });
-          }
-          return { out, warn: [] };
-        } };
     } else if (kind === "section") {
       C.sec = el("select", {}, el("option", { value: "", text: "(no section)" }), ...LOS.data.sections.map((s) => el("option", { value: s, text: s })));
-      spec = { title: "Move to section", icon: "section", controls: el("div", { class: "form" },
-        el("label", { text: "Move to:" }), C.sec, el("span"), el("div", { class: "hint", text: "To use a new section, create it on Etsy first, then download your shop again." })),
+      spec = { title: "Move to an existing section", icon: "section", controls: el("div", { class: "form" },
+        el("label", { text: "Move to:" }), C.sec, el("span"), el("div", { class: "hint", text: "These are the sections already in your shop. To add a new one, create it on Etsy, then download your shop again." })),
         compute() {
           const out = ls.filter((l) => l.section !== C.sec.value).map((l) =>
             ({ l, field: "section", old: l.section || "(none)", now: C.sec.value || "(none)", value: C.sec.value }));
