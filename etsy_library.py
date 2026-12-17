@@ -205,10 +205,11 @@ class Library:
             raise TooBig("There isn't enough free disk space for that file.")
         return stem or "Untitled", ext
 
-    def add(self, name, size, read):
-        """Store a file. read(n) gives the next bytes, so a big one is never all in memory."""
+    def add(self, name, size, read, made=None):
+        """Store a file. read(n) gives the next bytes, so a big one is never all in memory.
+        made: how an AI made it (made_with, prompt), to keep with it."""
         stem, ext = self.check(name, size)
-        item = {"id": secrets.token_hex(16), "ext": ext}
+        item = {"id": secrets.token_hex(16), "ext": ext, **(made or {})}
         path = self._path(item)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         try:

@@ -82,6 +82,15 @@
     });
   }
 
+  /** Add the small preview to a picture that's already in the Library. */
+  LOS.libraryPreview = async function (item, blob) {
+    try {
+      const p = await makePreview(blob, item.kind, item.ext);
+      if (p) await send("/api/library/preview?id=" + item.id, p);
+    } catch (e) { /* it shows an icon instead */ }
+  };
+  LOS.printSizes = printSizes;
+
   // ---------------------------------------------------------------- photos for a listing
   const PHOTO_SHORT = 2000; // pixels on the short side: sharp on Etsy, without giving away the print file
   const PHOTO_BYTES = 10 * 1024 * 1024;
@@ -181,6 +190,8 @@
   };
 
   // ---------------------------------------------------------------- the window
+  let reload = () => {};
+  LOS.on("library", () => { if (LOS.WM.get("library")) reload(); }); // something was saved here from elsewhere
   function openLibrary() {
     if (LOS.WM.get("library")) return LOS.WM.get("library").restore();
     let lib = { items: [], used: 0, limit: null, max_file: 0, kinds: {} };
@@ -343,7 +354,7 @@
       const name = el("input", { type: "text", value: stem, maxlength: 120, "aria-label": "Name" });
       const facts = [["Type", item.ext.toUpperCase()], ["Size", size(item.size)],
         ...(item.width ? [["Pixels", `${item.width} x ${item.height}`], ...printSizes(item)] : []),
-        ["Added", when(item.added * 1000)]];
+        ["Added", when(item.added * 1000)], ...(item.made_with ? [["Made with AI", item.made_with], ["Your words", item.prompt]] : [])];
       const close = async () => {
         if (name.value.trim() && name.value.trim() !== stem) {
           try { await LOS.api("/api/library/rename", { id: item.id, name: name.value }); }
@@ -397,6 +408,7 @@
       LOS.focus(area);
     }
 
+    reload = load;
     load();
     return w;
   }

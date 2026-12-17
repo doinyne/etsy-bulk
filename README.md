@@ -131,9 +131,11 @@ The grey bar at the bottom holds the five everyday programs:
 - **History:** what was sent, what went wrong, and your backups.
 - **Control Panel:** your Etsy connection, the look, and sounds.
 
-**Start** has everything else: the Library, your open windows, Help, About, and Shut Down. Trends, Design Studio and Orders are listed there too; they aren't ready yet, and each one says so when you open it.
+**Start** has everything else: the Library, your open windows, Help, About, and Shut Down. Trends and Orders are listed there too; they aren't ready yet, and each one says so when you open it.
 
 **Library** keeps the files you print from: pictures, design files (PDF, PSD, AI and more), text and fonts, up to 200 MB each. They're stored exactly as you add them, in the `library` folder next to your spreadsheets. Open a picture to see how big it can be printed. In **Add Listings**, press **From Library** to use your pictures as listing photos: print-sized ones are sent as a smaller copy (2000 pixels on the short side), so the full-size print file never goes on Etsy. Keep your own copy of important artwork too.
+
+**Design Studio** makes artwork with your own AI account: OpenRouter (one account for dozens of AIs), OpenAI, Google Gemini, or any AI that works the same way as OpenAI's. Press **AI Accounts**, paste in a key from the company's website, describe a picture and save the ones you like to the Library. The company charges you directly for every picture, so set a spending limit there. A ChatGPT or Gemini subscription usually isn't enough: you need a key, which is paid for separately. Keys are kept in `ai.json` next to your spreadsheets; never share that file. Accounts can't be connected on the shared website, only on your own computer. Etsy asks sellers to say when AI helped make an item.
 
 Nothing goes to Etsy until you send it from Review Changes.
 
