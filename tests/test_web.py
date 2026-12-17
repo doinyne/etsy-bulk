@@ -1,6 +1,7 @@
 """The desktop interface's server: its API, run against the pretend shop."""
 import base64
 import json
+import os
 import socket
 import threading
 import time
@@ -292,3 +293,10 @@ def test_the_terms_are_accepted_once_on_this_computer(web):
     web.post("/api/terms", {"version": "something else"}, 400)
     web.post("/api/terms", {"version": state["terms_version"]})
     assert web.get("/api/state")["terms_accepted"] is True
+
+
+def test_example_trends_are_labelled_and_only_in_the_practice_shop():
+    web_folder = os.path.join(os.path.dirname(etsy_web.__file__), "web")
+    trends, apps = (open(os.path.join(web_folder, f), encoding="utf-8").read() for f in ("trends.js", "apps.js"))
+    assert "Example numbers" in trends and "They're made up" in trends
+    assert 'id === "trends" && LOS.state && LOS.state.demo ? LOS.openTrends()' in apps

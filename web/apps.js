@@ -194,11 +194,11 @@
 
   // ---------------------------------------------------------------- coming soon
   const soon = {
-    trends: ["Trends", "trends", "See what's selling on Etsy right now, so you know which prints to make next."],
+    trends: ["Trends", "trends", "See what people are searching for, so you know which prints to make next."],
     orders: ["Orders", "orders", "Send orders straight to your print partner and track them."],
   };
   for (const [id, [title, ic, text]] of Object.entries(soon)) {
-    LOS.register(id, { title, icon: ic, start: true, soon: true, open: () => LOS.WM.get(id) ? LOS.WM.get(id).restore() :
+    LOS.register(id, { title, icon: ic, start: true, soon: true, open: () => id === "trends" && LOS.state && LOS.state.demo ? LOS.openTrends() : LOS.WM.get(id) ? LOS.WM.get(id).restore() :
       LOS.WM.open({ id, title, icon: ic, width: 400, resizable: false,
         body: el("div", {}, el("div", { class: "msg" }, iconEl(ic), el("div", {},
           el("p", { html: `<b>${LOS.h(title)}</b> is coming soon.` }), el("p", { text }))),

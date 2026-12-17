@@ -96,8 +96,14 @@
   }
 
   // ---------------------------------------------------------------- the Studio
-  function openStudio() {
-    if (LOS.WM.get("studio")) return LOS.WM.get("studio").restore();
+  /** idea: words to start a picture with (Trends). */
+  function openStudio(idea) {
+    if (LOS.WM.get("studio")) {
+      const open = LOS.WM.get("studio");
+      open.restore();
+      if (idea) open.startWith(idea);
+      return open;
+    }
     const last = Object.assign({}, LOS.prefs.studio);
     let mode = last.mode === "text" ? "text" : "picture";
     const ideas = { picture: "", text: "" }; // what's typed for each, kept when they switch
@@ -312,6 +318,14 @@
               if (await LOS.confirm("Throw this text away?\n\nThis can't be undone.", { ok: "Throw away", icon: "warn", title: "Your text" }) && await discard([p.id])) d.close(true);
             } }), save)) });
     }
+
+    w.startWith = async (idea) => {
+      const typed = (mode === "picture" ? words.value : ideas.picture).trim();
+      if (typed && typed !== idea && !(await LOS.confirm("Replace the picture description you've already typed?", { ok: "Replace", icon: "question", title: "Design Studio" }))) return;
+      setMode("picture", idea);
+      LOS.toTop(page);
+    };
+    if (idea) w.startWith(idea);
 
     // ask how it's going while something is being made
     async function watch() {

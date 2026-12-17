@@ -131,7 +131,7 @@ The grey bar at the bottom holds the five everyday programs:
 - **History:** what was sent, what went wrong, and your backups.
 - **Control Panel:** your Etsy connection, the look, and sounds.
 
-**Start** has everything else: the Library, your open windows, Help, About, and Shut Down. Trends and Orders are listed there too; they aren't ready yet, and each one says so when you open it.
+**Start** has everything else: the Library, your open windows, Help, About, and Shut Down. Trends and Orders are listed there too; they aren't ready yet, and each one says so when you open it. In the practice shop, Trends opens an early look with made-up example numbers.
 
 **Library** keeps the files you print from: pictures, design files (PDF, PSD, AI and more), text and fonts, up to 200 MB each. They're stored exactly as you add them, in the `library` folder next to your spreadsheets. Open a picture to see how big it can be printed. In **Add Listings**, press **From Library** to use your pictures as listing photos: print-sized ones are sent as a smaller copy (2000 pixels on the short side), so the full-size print file never goes on Etsy. Keep your own copy of important artwork too.
 

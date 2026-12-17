@@ -6,8 +6,13 @@
 
   LOS.register("wizard", { title: "Add Listings", short: "Add", icon: "add", pin: 3, open: openWizard });
 
-  function openWizard() {
-    if (LOS.WM.get("wizard")) return LOS.WM.get("wizard").restore();
+  /** idea: {title, tags} to start a listing from scratch with (Trends). */
+  function openWizard(idea) {
+    if (LOS.WM.get("wizard")) {
+      LOS.WM.get("wizard").restore();
+      if (idea) LOS.msgBox({ icon: "info", text: "You already have Add Listings open. Finish or close that one first, then try again." });
+      return;
+    }
     const st = { step: 0, scratch: false, one: LOS.newScratch(), template: null, items: [newItem()], uploads: 0, check: null };
     const art = el("div", { class: "art", html: icon("logo") });
     const page = el("div", { class: "page" });
@@ -236,7 +241,7 @@
         el("button", { class: "btn", text: "Show my drafts in My Shop", onclick: () => { w.close(true); LOS.open("shop", { status: "draft" }); } })));
     }
 
-    render();
+    if (idea) { Object.assign(st.one, idea); begin(true); } else render();
     return w;
   }
 })();
