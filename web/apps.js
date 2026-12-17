@@ -215,7 +215,8 @@
     shop: ["My Shop", [
       "Every listing is a row. Click a row to select it; Ctrl+click (Cmd+click on a Mac) or Shift+click to select several; use the tick boxes too.",
       "Double-click a listing (or press Enter) to open it and change its title, description, tags, section, prices and stock.",
-      "In an open listing, the Preview tab shows its photos.",
+      "In an open listing, the Photos tab shows its photos and lets you add more. Like any change, new photos go to Etsy when you send them.",
+      "Status always shows what the listing is on Etsy now. A draft stays Draft until you send it and Etsy accepts it.",
       "Press F2 to rename a listing's title right in the list.",
       "A red ✎ means the listing has changes you haven't sent yet. A yellow ⚠ means something needs fixing before Etsy will accept it."]],
     bulk: ["Changing many listings at once", [
@@ -225,6 +226,7 @@
     send: ["Review and send", [
       "Review Changes lists every change, old value crossed out and new value in green. Click undo to drop a single change.",
       "Problems (for example a title that's too long) are listed at the top with a Fix button. They're skipped until fixed.",
+      "If Etsy turns a change down, press Fix next to it to open the listing. For example, a draft needs a photo before it can go live: add one, press OK, then send again.",
       "If a listing was changed on Etsy after your download, it's skipped so the newer change isn't overwritten. Download your shop again and redo it."]],
     add: ["Adding listings", [
       "Open Add Listings and choose how to start.",

@@ -25,6 +25,8 @@
   LOS.priceText = (l) => !l.variations.length ? "-" :
     l.minPrice === l.maxPrice ? money(l.minPrice) : `${money(l.minPrice)} - ${money(l.maxPrice)}`;
   LOS.STATUS = STATUS;
+  /** A listing's status on Etsy. l.state is the one asked for, which may not have been sent or accepted. */
+  const onEtsy = (l) => l.original_state || l.state;
 
   /** Save edits (they become pending changes, nothing goes to Etsy yet). */
   LOS.saveEdits = async function (payload) {
@@ -168,7 +170,7 @@
       { key: "sel", label: "", w: 36, c: true }, { key: "icon", label: "", w: 34, c: true },
       { key: "title", label: "Title", sort: (l) => l.title.toLowerCase() },
       { key: "section", label: "Section", w: 150, sort: (l) => l.section.toLowerCase() },
-      { key: "state", label: "Status", w: 96, sort: (l) => l.state },
+      { key: "state", label: "Status", w: 96, sort: onEtsy },
       { key: "price", label: "Price", w: 132, num: true, sort: (l) => l.minPrice },
       { key: "sizes", label: "Sizes", w: 64, num: true, sort: (l) => l.sizes },
       { key: "stock", label: "Stock", w: 66, num: true, sort: (l) => l.stock },
@@ -191,7 +193,7 @@
       const L = LOS.data.listings;
       const q = view.q;
       let rows = L.filter((l) =>
-        (!view.status || l.state === view.status) &&
+        (!view.status || onEtsy(l) === view.status) &&
         (!view.section || (view.section === "(none)" ? !l.section : l.section === view.section)) &&
         (!view.changed || l.changed) && (!view.problems || l.problems.length) &&
         (!view.missingTags || l.tags.length < TAGS_MAX) &&
@@ -213,7 +215,7 @@
         `<td class="c"><input type="checkbox" tabindex="-1" aria-label="Select" ${view.sel.has(l.listing_id) ? "checked" : ""}></td>` +
         `<td class="c">${icon(l.type === "download" ? "floppy" : "frame")}</td>` +
         `<td class="t" title="${h(l.title)}">${h(l.title)}</td><td>${h(l.section || "")}</td>` +
-        `<td><span class="chip ${h(l.state)}">${h(STATUS[l.state] || l.state)}</span></td>` +
+        `<td><span class="chip ${h(onEtsy(l))}"${l.state !== onEtsy(l) ? ` title="Changes to ${h(STATUS[l.state] || l.state)} when you send it and Etsy accepts it"` : ""}>${h(STATUS[onEtsy(l)] || onEtsy(l))}</span></td>` +
         `<td class="num">${h(LOS.priceText(l))}</td><td class="num">${l.sizes || "-"}</td>` +
         `<td class="num">${l.stock}</td><td class="num"${tagsWarn}>${l.tags.length}/13</td><td>${flags}</td></tr>`;
     }
@@ -366,19 +368,24 @@
 
   // ---------------------------------------------------------------- listing properties
   LOS.openListing = openProps;
-  function openProps(lid) {
+  const openWindows = new Map(); // listing_id -> catchUp(), for windows still open when the shop changes
+  LOS.on("listings", () => [...openWindows.values()].forEach((catchUp) => catchUp()));
+
+  /** tab: which one to show first. */
+  function openProps(lid, tab = "General") {
     const l = LOS.data.byId.get(String(lid));
     if (!l) return;
     const id = "props-" + l.listing_id;
-    if (LOS.WM.get(id)) return LOS.WM.get(id).restore();
+    if (LOS.WM.get(id)) { const open = LOS.WM.get(id); open.restore(); if (tab !== "General") open.show(tab); return open; }
     const draft = JSON.parse(JSON.stringify(l));
 
     // General tab
     const title = el("input", { type: "text", value: draft.title, autofocus: true });
     const titleCount = el("span", { class: "counter" });
-    const statusOpts = l.state === "active" || l.state === "inactive"
+    const onEtsy = l.original_state || l.state; // l.state can be a change that hasn't been sent, or was refused
+    const statusOpts = onEtsy === "active" || onEtsy === "inactive"
       ? [["active", "Live (shown in your shop)"], ["inactive", "Hidden (not shown)"]]
-      : [[l.state, `${STATUS[l.state]} (as it is now)`], ["active", "Live: publish it (Etsy charges its listing fee)"]];
+      : [[onEtsy, `${STATUS[onEtsy]} (as it is now)`], ["active", "Live: publish it (Etsy charges its listing fee)"]];
     const status = el("select", {}, ...statusOpts.map(([v, t]) => el("option", { value: v, text: t })));
     status.value = draft.state;
     const section = el("select", {}, el("option", { value: "", text: "(no section)" }),
@@ -389,7 +396,8 @@
     const desc = el("textarea", { rows: 9, text: draft.description });
     const tags = tagBox(draft.tags, { max: TAGS_MAX, len: TAG_LEN, label: "tags" });
     const materials = tagBox(draft.materials, { label: "materials" });
-    const feeNote = el("div", { class: "note warn hidden", style: { marginTop: "10px" }, text: "Making this listing live charges Etsy's listing fee." });
+    const feeNote = el("div", { class: "note warn hidden", style: { marginTop: "10px" }, 
+      text: `This is still ${{ draft: "a draft", inactive: "hidden", expired: "expired", sold_out: "sold out" }[onEtsy] || "not live"} on Etsy. It goes live once you send your changes and Etsy accepts it. Etsy charges its listing fee then.` });
     const general = el("div", { class: "form" },
       el("label", { text: "Title:" }), el("div", { class: "row" }, el("div", { class: "grow" }, title), titleCount),
       el("label", { text: "Status:" }), el("div", {}, el("div", { class: "row" }, status), feeNote),
@@ -430,24 +438,34 @@
       el("label", { text: "On Etsy:" }), l.url ? el("a", { href: l.url, target: "_blank", rel: "noopener", text: "Open the listing on Etsy" }) : el("span", { text: "-" }),
       l.problems.length ? el("div", { class: "full note bad" }, el("b", { text: "Problems: " }), l.problems.join("; ")) : null);
 
-    // Preview tab: just the photos, fetched from Etsy the first time it's opened
-    let photos = null;
-    const preview = () => {
-      photos = photos || LOS.api("/api/photos?id=" + l.listing_id).then((r) => r.photos);
-      photos.catch(() => (photos = null)); // try again next time
-      return LOS.listingPhotos(photos, l.type);
+    // Photos tab: the ones on Etsy, fetched the first time they're needed, and new ones to add
+    let photos = null, uploads = 0;
+    const added = { have: 0, photos: l.new_photos.map((path) => ({ path, name: path.split("/").pop(), url: null })) };
+    added.photos.forEach((p) => LOS.uploadedPhoto(p.path).then((url) => { p.url = url; added.drawPhotos(); }).catch(() => {}));
+    const getPhotos = () => {
+      if (!photos) {
+        photos = LOS.api("/api/photos?id=" + l.listing_id).then((r) => r.photos);
+        photos.then((all) => { added.have = all.length; added.drawPhotos(); }, () => (photos = null)); // try again next time
+      }
+      return photos;
     };
+    const addBox = LOS.photoBox(added, (n) => (uploads += n));
+    const newPaths = () => added.photos.filter((p) => p.path).map((p) => p.path);
+    const photoTab = () => el("div", { class: "photo-tab" }, LOS.listingPhotos(getPhotos(), l.type),
+      el("section", {}, el("h3", { text: "Add photos" }),
+        el("p", { class: "hint", text: "New photos go after the ones already on Etsy. They're added when you send your changes." }), addBox));
 
-    const panels = { General: general, "Sizes & prices": sizes, Preview: preview, Details: details };
+    const panels = { General: general, "Sizes & prices": sizes, Photos: photoTab, Details: details };
     const tabBar = el("div", { class: "tabs", role: "tablist" });
     const panel = el("div", { class: "tabpanel" });
     const show = (name) => {
+      tab = name;
       tabBar.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.textContent === name));
       panel.replaceChildren(typeof panels[name] === "function" ? panels[name]() : panels[name]);
       LOS.toTop(panel);
     };
     Object.keys(panels).forEach((n) => tabBar.append(el("button", { role: "tab", text: n, onclick: () => show(n) })));
-    show("General");
+    show(tab);
 
     const okBtn = el("button", { class: "btn default", text: "OK", onclick: () => save(true) });
     const applyBtn = el("button", { class: "btn", text: "Apply", onclick: () => save(false) });
@@ -463,12 +481,37 @@
         el("button", { class: "btn", text: "Cancel", onclick: () => w.close(true) }), applyBtn));
     const w = LOS.WM.open({ id, title: `${l.title.slice(0, 48)} - Properties`, icon: l.type === "download" ? "floppy" : "frame",
       width: 700, height: 690, body, onClose: () => confirmLose() });
+    w.show = show;
+    const opened = JSON.stringify(l);
+    const catchUp = () => {
+      if (LOS.WM.get(id) !== w) return openWindows.delete(l.listing_id);
+      const now = LOS.data.byId.get(l.listing_id);
+      if (!now || JSON.stringify(now) === opened) return;
+      if (Object.keys(collect()).length || uploads) {
+        // edits in progress stay, but photos Etsy has now must not be sent twice
+        const sent = l.new_photos.filter((p) => !now.new_photos.includes(p));
+        if (!sent.length) return;
+        added.photos = added.photos.filter((p) => !sent.includes(p.path));
+        l.new_photos = now.new_photos;
+        photos = null;
+        getPhotos().catch(() => {});
+        return added.drawPhotos();
+      }
+      const top = LOS.WM.top, place = { ...Object.fromEntries(["left", "top", "width", "height"].map((k) => [k, w.el.style[k]])) };
+      const away = w.minimized;
+      w.close(true);
+      const fresh = openProps(l.listing_id, tab);
+      Object.assign(fresh.el.style, place);
+      if (away) fresh.minimize();
+      if (top && top !== w && LOS.WM.wins.has(top.id)) top.focus();
+    };
+    openWindows.set(l.listing_id, catchUp);
 
     function validate() {
       const t = title.value.trim();
       titleCount.textContent = `${t.length}/${TITLE_MAX}`;
       titleCount.classList.toggle("over", t.length > TITLE_MAX);
-      feeNote.classList.toggle("hidden", !(status.value === "active" && l.original_state !== "active"));
+      feeNote.classList.toggle("hidden", !(status.value === "active" && onEtsy !== "active"));
       const probs = [];
       if (!t) probs.push("The title can't be empty.");
       if (t.length > TITLE_MAX) probs.push(`The title is ${t.length} characters (Etsy's limit is 140).`);
@@ -492,7 +535,7 @@
       const lf = {};
       const t = title.value.trim();
       if (t !== l.title) lf.title = t;
-      if (status.value !== l.state) lf.state = status.value;
+      if (status.value !== l.state && status.value) lf.state = status.value;
       if (section.value !== l.section) lf.section = section.value;
       if (renew.checked !== l.should_auto_renew) lf.should_auto_renew = renew.checked;
       if (shipping.value.trim() !== String(l.shipping_profile_id)) lf.shipping_profile_id = shipping.value.trim();
@@ -511,11 +554,13 @@
       const payload = {};
       if (Object.keys(lf).length) payload.listings = { [l.listing_id]: lf };
       if (Object.keys(vf).length) payload.variations = { [l.listing_id]: vf };
+      if (newPaths().join("|") !== l.new_photos.join("|")) payload.photos = { [l.listing_id]: newPaths() };
       return payload;
     }
     async function save(close) {
+      if (uploads) return LOS.msgBox({ icon: "info", text: "Please wait: photos are still uploading." });
       const payload = collect();
-      if (!payload.listings && !payload.variations) { if (close) w.close(true); return; }
+      if (!Object.keys(payload).length) { if (close) w.close(true); return; }
       const probs = validate();
       if (probs.length) {
         const go = await LOS.msgBox({ title: "Check this listing", icon: "warn",
@@ -524,15 +569,22 @@
           buttons: ["Save anyway", "Keep editing"], defaultButton: 1, cancel: "Keep editing" });
         if (go !== "Save anyway") return;
       }
+      if (status.value === "active" && onEtsy !== "active" && !newPaths().length) {
+        const all = await Promise.resolve(getPhotos()).catch(() => null); // can't tell? let Etsy decide
+        if (all && !all.length) {
+          const go = await LOS.msgBox({ title: "No photos yet", icon: "warn",
+            text: "Etsy won't make a listing live without a photo. Add one now?", buttons: ["Add photos", "Save anyway"], cancel: "Add photos" });
+          if (go !== "Save anyway") return show("Photos");
+        }
+      }
       try {
         await LOS.saveEdits(payload);
         if (close) w.close(true);
-        else { w.close(true); openProps(l.listing_id); }
+        else { w.close(true); openProps(l.listing_id, tab); }
       } catch (e) { LOS.error(e); }
     }
     async function confirmLose() {
-      const payload = collect();
-      if (!payload.listings && !payload.variations) return true;
+      if (!Object.keys(collect()).length && !uploads) return true;
       const ans = await LOS.msgBox({ title: "My Shop", icon: "question",
         text: `Keep your edits to "${l.title.slice(0, 60)}"?`, buttons: ["Keep", "Throw away", "Cancel"], cancel: "Cancel" });
       if (ans === "Keep") { await save(true); return false; }
@@ -727,8 +779,8 @@
           let skip = 0;
           for (const l of ls) {
             if (l.state === target) continue;
-            if (!live && l.state !== "active") { skip++; continue; }
-            out.push({ l, field: "state", old: STATUS[l.state], now: STATUS[target], value: target });
+            if (!live && onEtsy(l) !== "active") { skip++; continue; }
+            out.push({ l, field: "state", old: STATUS[onEtsy(l)], now: STATUS[target], value: target });
           }
           if (skip) warn.push(`${plural(skip, "listing")} aren't live, so there's nothing to hide.`);
           return { out, warn };

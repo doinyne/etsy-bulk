@@ -476,7 +476,7 @@ class FakeEtsy:
         out = []
         for i in self.images[listing_id]:
             # The real ones are on https://i.etsystatic.com. These are drawn here, or are
-            # the uploads the desktop interface keeps (see _demo_photo in etsy_web.py).
+            # the uploads the desktop interface keeps (see _uploaded_photo in etsy_web.py).
             url = "/photos/" + urllib.parse.quote(i["filename"])
             if re.fullmatch(r"photo\d+\.jpg", i["filename"]) and i["size"] == 1000:
                 url = _drawn_photo(listing_id, i["rank"])
