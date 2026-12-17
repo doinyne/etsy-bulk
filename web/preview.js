@@ -1,4 +1,4 @@
-/* A listing's photos (its Preview tab), and roughly what a buyer sees (the last check in Add Listings). */
+/* A listing's photos (in its Photos tab), and roughly what a buyer sees (the last check in Add Listings). */
 (function () {
   "use strict";
   const { el, iconEl, money } = LOS;

@@ -75,6 +75,7 @@
     }
 
     function changeRow(g, ch) {
+      const isNew = ch.kind === "photos";
       const label = ch.kind === "variation" && ch.variation ? `${ch.variation}: ${ch.label}` : ch.label;
       const longText = (ch.old + ch.new).length > 160;
       const oldEl = el("span", { class: "old" }), newEl = el("span", { class: "new" });
@@ -85,7 +86,7 @@
       setText(false);
       let full = false;
       return el("div", { class: "change" },
-        el("span", { text: label + ":" }), oldEl, el("span", { text: "→" }), newEl,
+        el("span", { text: label + ":" }), ...(isNew ? [] : [oldEl, el("span", { text: "→" })]), newEl,
         longText ? el("button", { class: "linkish", text: "show all", onclick: (e) => { full = !full; setText(full); e.target.textContent = full ? "show less" : "show all"; } }) : null,
         el("button", { class: "linkish", text: "undo", title: "Put this back to how it is on Etsy",
           onclick: async () => {
@@ -97,8 +98,8 @@
     }
     const clip = (s) => { s = String(s || "").replace(/\s+/g, " "); return s.length > 70 ? s.slice(0, 67) + "..." : s || "(empty)"; };
 
-    function fix(lid) {
-      const go = () => LOS.openListing(lid);
+    function fix(lid, tab) {
+      const go = () => LOS.openListing(lid, tab);
       if (LOS.data.loaded) go(); else LOS.loadListings().then(go);
     }
 
@@ -125,12 +126,17 @@
               `${plural(r.ok || 0, "update")} succeeded, ${r.failed || 0} failed` + (r.already_done ? `, ${r.already_done} were already done.` : ".") }));
           if (fails.length) {
             box.append(el("div", { class: "scrollbox", style: { maxHeight: "120px" } },
-              ...fails.map((f) => el("div", { class: "selectable", text: "• " + f }))));
+              ...fails.map((f) => {
+                const [, lid, why] = f.match(/^(\d+): (.*)$/) || [null, null, f];
+                const l = LOS.data.byId.get(lid);
+                return el("div", { class: "row failed" }, el("span", { class: "grow selectable" }, l ? el("b", { text: l.title.slice(0, 60) + ": " }) : null, why),
+                  l ? el("button", { class: "btn small", text: "Fix", onclick: () => { LOS.WM.top.close(true); fix(lid, /photo|image/i.test(why) ? "Photos" : undefined); } }) : null);
+              })));
             if (fails.some((f) => f.includes("changed on Etsy since"))) {
               box.append(el("div", { class: "note warn", text: "Some listings were changed on Etsy since you last downloaded your shop. " +
                 "We skipped them so the newer edits on Etsy aren't overwritten. Download your shop again, then redo those changes." }));
             }
-            box.append(el("div", { class: "hint", text: "Failed changes stay in Review Changes, so you can fix them and send again." }));
+            box.append(el("div", { class: "hint", text: "Anything that failed stays in Review Changes, so you can fix it and send again." }));
           }
           return box;
         } });

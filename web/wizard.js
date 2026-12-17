@@ -21,6 +21,7 @@
       onClose: async () => st.step >= 4 || (!dirty() && (st.scratch || !st.template)) ||
         LOS.confirm("Close the wizard? What you've typed in so far will be lost.", { ok: "Close", icon: "question" }) });
 
+    const uploading = (n) => (st.uploads += n);
     function newItem(extra) { return Object.assign({ title: "", description: "", tags: [], section: "", photos: [] }, extra || {}); }
     const dirty = () => (st.scratch ? [st.one] : st.items).some((i) => i.title || i.description || i.photos.length);
 
@@ -131,7 +132,7 @@
         for (const f of files) {
           const it = newItem({ title: f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") });
           st.items.push(it);
-          addPhotos(it, [f]);
+          LOS.addPhotos(it, [f], uploading);
         }
         render();
       };
@@ -149,7 +150,7 @@
           el("button", { class: "btn", text: "Choose photos...", onclick: () => pick.click() }), pick,
           el("button", { class: "btn", text: "From Library...", onclick: fromLibrary })),
         el("div", { class: "hint", text: "(the photo's file name becomes the title; you can change it)" }));
-      dropTarget(drop, startFrom);
+      LOS.dropTarget(drop, startFrom);
       const cards = st.items.map((it, idx) => itemCard(it, idx));
       return [el("h2", { text: `Your new listings (${st.items.length})` }),
         el("p", { class: "hint", text: `Copying from: ${st.template.title}` }),
@@ -170,7 +171,7 @@
       const sec = el("select", {}, el("option", { value: "", text: "(same as the template)" }), ...LOS.data.sections.map((s) => el("option", { value: s, text: s })));
       sec.value = it.section;
       sec.addEventListener("change", () => (it.section = sec.value));
-      const photoArea = photoBox(it);
+      const photoArea = LOS.photoBox(it, uploading);
       return el("div", { class: "item-card" },
         el("div", { class: "row" }, el("b", { text: `New listing ${idx + 1}` }), el("span", { class: "grow" }),
           st.items.length > 1 ? el("button", { class: "btn small", text: "Remove", onclick: () => { st.items.splice(idx, 1); render(); } }) : null),
@@ -182,86 +183,7 @@
           el("label", { class: "top", text: "Photos:" }), photoArea));
     }
 
-    /** A listing's photos: add, reorder and remove. */
-    function photoBox(it) {
-      const file = el("input", { type: "file", accept: "image/*", multiple: true, class: "hidden",
-        onchange: () => { addPhotos(it, [...file.files]); file.value = ""; } });
-      const fromLibrary = async () => {
-        if (it.photos.length >= 20) return LOS.msgBox({ icon: "warn", text: "A listing can have at most 20 photos." });
-        const chosen = await LOS.pickFromLibrary({ max: 20 - it.photos.length,
-          hint: "Photos are added in the order you choose them. A listing's first photo is its main one." });
-        if (chosen.length) addPhotos(it, chosen);
-      };
-      const thumbs = el("div", { class: "thumbs" });
-      const total = el("span", { class: "hint" });
-      // only the photos are redrawn when one arrives, so it can't interrupt typing
-      const draw = it.drawPhotos = () => {
-        total.textContent = `${it.photos.length}/20 photos`;
-        thumbs.replaceChildren(...it.photos.map((p, i) => el("div", { class: "thumb" },
-          p.url ? el("img", { src: p.url, alt: p.name }) : el("div", { class: "sunken", style: { width: "64px", height: "64px" } }),
-          el("div", { text: i === 0 ? "Main photo" : `Photo ${i + 1}` }),
-          p.uploading ? el("div", { class: "hint", text: p.waiting ? "getting it ready..." : "uploading..." }) : el("div", { class: "row" },
-            el("button", { class: "btn small", text: "◀", disabled: i === 0, "aria-label": "Move left", onclick: () => { it.photos.splice(i - 1, 0, it.photos.splice(i, 1)[0]); draw(); } }),
-            el("button", { class: "btn small", text: "✕", "aria-label": "Remove photo", onclick: () => { it.photos.splice(i, 1); draw(); } }),
-            el("button", { class: "btn small", text: "▶", disabled: i === it.photos.length - 1, "aria-label": "Move right", onclick: () => { it.photos.splice(i + 1, 0, it.photos.splice(i, 1)[0]); draw(); } })))));
-      };
-      draw();
-      const area = el("div", { class: "dropzone", style: { textAlign: "left" } }, thumbs,
-        el("div", { class: "row", style: { marginTop: "4px" } },
-          el("button", { class: "btn small", text: "Add photos...", onclick: () => file.click() }), file,
-          el("button", { class: "btn small", text: "From Library...", onclick: fromLibrary }), total,
-          el("span", { class: "hint desktop-only", text: "· or drop photos here" })));
-      dropTarget(area, (files) => addPhotos(it, files));
-      return area;
-    }
-
-    function dropTarget(node, onFiles) {
-      node.addEventListener("dragover", (e) => { e.preventDefault(); node.classList.add("over"); });
-      node.addEventListener("dragleave", () => node.classList.remove("over"));
-      node.addEventListener("drop", (e) => {
-        e.preventDefault(); e.stopPropagation(); node.classList.remove("over");
-        const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
-        if (files.length) onFiles(files);
-      });
-    }
-
-    const readFile = (f) => new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(",")[1]);
-      reader.onerror = () => reject(new Error(`${f.name} couldn't be read. Try adding it again.`));
-      reader.readAsDataURL(f);
-    });
-
-    /** files: from this device, or chosen with LOS.pickFromLibrary (those are fetched by get()). */
-    let turn = Promise.resolve();
-    function addPhotos(it, files) {
-      const redraw = () => { if (st.step === 2 && it.drawPhotos) it.drawPhotos(); };
-      for (const f of files) {
-        if (it.photos.length >= 20) { LOS.msgBox({ icon: "warn", text: "A listing can have at most 20 photos." }); break; }
-        const p = { name: f.name, url: f.get ? f.preview : URL.createObjectURL(f), uploading: true, waiting: !!f.get, path: null };
-        it.photos.push(p);
-        st.uploads++;
-        const upload = async () => {
-          try {
-            const file = f.get ? await f.get() : f;
-            if (p.waiting) { p.waiting = false; redraw(); }
-            p.path = (await LOS.api("/api/upload", { name: file.name, data: await readFile(file) })).path;
-          } catch (e) {
-            it.photos.splice(it.photos.indexOf(p), 1);
-            LOS.error(e, "Photo upload");
-          }
-          p.uploading = false;
-          st.uploads--;
-          redraw();
-        };
-        // print files are big: open them one at a time, so a phone doesn't run out of memory
-        if (f.get) turn = turn.then(upload);
-        else upload();
-      }
-      redraw();
-    }
-
-    function scratchPage() { return LOS.scratchPage(st.one, photoBox(st.one)); }
+    function scratchPage() { return LOS.scratchPage(st.one, LOS.photoBox(st.one, uploading)); }
     function checkScratch() {
       const one = st.one, download = one.type === "download";
       return [el("h2", { text: "Check your new listing" }),

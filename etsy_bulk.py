@@ -35,7 +35,7 @@ import requests
 def set_workdir(path):
     """Point every file the tool reads and writes at one folder (tests use this too)."""
     global HERE, CONFIG_FILE, TOKEN_FILE, BACKUP_DIR, SNAPSHOT_FILE, LISTINGS_CSV
-    global VARIATIONS_CSV, NEW_LISTINGS_CSV, DELETE_CSV, LOG_DIR
+    global VARIATIONS_CSV, NEW_LISTINGS_CSV, DELETE_CSV, LOG_DIR, NEW_PHOTOS_FILE
     HERE = os.path.abspath(path)
     CONFIG_FILE = os.path.join(HERE, "config.json")
     TOKEN_FILE = os.path.join(HERE, "tokens.json")
@@ -46,6 +46,7 @@ def set_workdir(path):
     NEW_LISTINGS_CSV = os.path.join(HERE, "new_listings.csv")
     DELETE_CSV = os.path.join(HERE, "delete_listings.csv")
     LOG_DIR = os.path.join(HERE, "logs")
+    NEW_PHOTOS_FILE = os.path.join(HERE, "new_photos.json")
 
 
 set_workdir(os.path.dirname(os.path.abspath(__file__)))
@@ -657,6 +658,7 @@ def cmd_export(args):
 
     write_csv(LISTINGS_CSV, LISTING_COLS, lrows)
     write_csv(VARIATIONS_CSV, VARIATION_COLS, vrows)
+    save_new_photos({})  # a fresh download starts with nothing waiting to be sent
     if not os.path.exists(NEW_LISTINGS_CSV):
         write_csv(NEW_LISTINGS_CSV, NEW_COLS, [])
     print(f"\nDone.\n  listings.csv    {len(lrows)} listings (titles, descriptions, tags, sections...)"
@@ -770,6 +772,43 @@ def plan_changes(snap):
     return listing_changes, inv_changes, problems
 
 
+MAX_PHOTOS = 20  # on one listing
+
+
+def load_new_photos():
+    """Photos waiting to be added to existing listings: {listing_id: [path, ...]}."""
+    if not os.path.exists(NEW_PHOTOS_FILE):
+        return {}
+    with open(NEW_PHOTOS_FILE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_new_photos(photos):
+    photos = {str(k): v for k, v in photos.items() if v}
+    if photos or os.path.exists(NEW_PHOTOS_FILE):
+        with open(NEW_PHOTOS_FILE, "w", encoding="utf-8") as f:
+            json.dump(photos, f, indent=2)
+
+
+def photo_path(p):
+    return p if os.path.isabs(p) else os.path.join(HERE, p)
+
+
+def plan_photos(snap):
+    """New photos that can be sent: ({listing_id: [path, ...]}, problems)."""
+    ready, problems = {}, []
+    for lid, paths in load_new_photos().items():
+        if lid not in snap["listings"]:
+            continue
+        for p in paths:
+            if os.path.isfile(photo_path(p)):
+                ready.setdefault(lid, []).append(p)
+            else:
+                problems.append(f"{lid}: the photo {os.path.basename(p)} can't be found. "
+                                f"Remove it and add it again")
+    return ready, problems
+
+
 def change_field(api_key):
     """The listings.csv column that an API change key came from."""
     return "section" if api_key == "shop_section_id" else api_key
@@ -781,22 +820,24 @@ def cmd_apply(args):
     with open(SNAPSHOT_FILE, encoding="utf-8") as f:
         snap = json.load(f)
     listing_changes, inv_changes, problems = plan_changes(snap)
+    photos, photo_problems = plan_photos(snap)
+    problems += photo_problems
 
     secmap = {int(k): v for k, v in snap["sections"].items()}
     if not getattr(args, "previewed", False):
-        show_apply_preview(snap, secmap, listing_changes, inv_changes, problems)
-    if not listing_changes and not inv_changes:
+        show_apply_preview(snap, secmap, listing_changes, inv_changes, problems, photos)
+    if not listing_changes and not inv_changes and not photos:
         print("Nothing to change.")
         return 0
     if not args.go:
         if not MENU_MODE:
             print("\nThis was a dry run. Nothing was sent to Etsy.\n"
                   "When it looks right, run:  python etsy_bulk.py apply --go")
-        return len(listing_changes) + len(inv_changes)
-    return _send_changes(snap, secmap, listing_changes, inv_changes)
+        return len(listing_changes) + len(inv_changes) + len(photos)
+    return _send_changes(snap, secmap, listing_changes, inv_changes, photos)
 
 
-def show_apply_preview(snap, secmap, listing_changes, inv_changes, problems):
+def show_apply_preview(snap, secmap, listing_changes, inv_changes, problems, photos):
     print(f"Comparing your spreadsheets with the export from "
           f"{snap['exported_at'][:16].replace('T', ' ')}\n")
     for lid, ch in listing_changes.items():
@@ -818,6 +859,9 @@ def show_apply_preview(snap, secmap, listing_changes, inv_changes, problems):
                      f"{shown(f'{v:.2f}' if f == 'price' else v, 30)}"
                      for f, v in ch.items()]
             print(f"      [{key or 'no options'}] " + ", ".join(parts))
+    for lid, paths in photos.items():
+        print(f"  {lid}  {shown(snap['listings'][lid]['title'], 50)}")
+        print("      new photos: " + ", ".join(os.path.basename(p) for p in paths))
     activations = sum(1 for c in listing_changes.values() if c.get("state") == "active")
     print(f"\n{len(listing_changes)} listings with detail changes, "
           f"{len(inv_changes)} listings with price/quantity/SKU changes.")
@@ -891,6 +935,7 @@ def add_to_downloaded_shop(listing, inv):
 def remove_from_downloaded_shop(ids):
     """Forget deleted listings in the snapshot and spreadsheets."""
     ids = {str(i) for i in ids}
+    save_new_photos({k: v for k, v in load_new_photos().items() if k not in ids})
     snap = load_snapshot()
     if snap:
         for i in ids:
@@ -902,13 +947,17 @@ def remove_from_downloaded_shop(ids):
             write_csv(path, cols, [r for r in read_csv(path) if r.get("listing_id") not in ids])
 
 
-def _send_changes(snap, secmap, listing_changes, inv_changes):
+def _send_changes(snap, secmap, listing_changes, inv_changes, photos):
     etsy = Etsy(load_config())
     log_path, logf, log = open_log("apply")
     ok = fail = done = 0
-    total, step = len(listing_changes) + len(inv_changes), 0
+    total = len(photos) + len(listing_changes) + len(inv_changes)
     try:
-        ok, fail, done, step = _send_details(etsy, snap, secmap, listing_changes, log, total)
+        # photos first: Etsy won't make a listing live without one
+        ok0, fail0, unfinished = _send_photos(etsy, photos, log, total)
+        ok, fail, done, step = _send_details(etsy, snap, secmap, listing_changes, log, total,
+                                             len(photos), unfinished)
+        ok, fail = ok + ok0, fail + fail0
         ok2, fail2, done2, _ = _send_inventory(etsy, snap, inv_changes, log, total, step)
         ok, fail, done = ok + ok2, fail + fail2, done + done2
     finally:
@@ -924,13 +973,47 @@ def _send_changes(snap, secmap, listing_changes, inv_changes):
             "log": os.path.relpath(log_path, HERE)}
 
 
-def _send_details(etsy, snap, secmap, listing_changes, log, total):
-    ok = fail = done = step = 0
+def _send_photos(etsy, photos, log, total):
+    """Add each listing's new photos after the ones it has. A photo stops waiting the moment
+    Etsy has it, so sending again never adds it twice. Also gives the listings left unfinished."""
+    ok = fail = 0
+    unfinished = set()
+    for step, (lid, paths) in enumerate(photos.items(), 1):
+        progress(step, total)
+        p = None
+        try:
+            have = [i.get("rank") or 0 for i in etsy.images(lid)]
+            if len(have) + len(paths) > MAX_PHOTOS:
+                raise EtsyError(f"a listing can have at most {MAX_PHOTOS} photos. This one has "
+                                f"{len(have)} on Etsy and {len(paths)} more to add")
+            last = max([len(have), *have])
+            for n, p in enumerate(paths, 1):
+                with open(photo_path(p), "rb") as fh:
+                    etsy.call("POST", f"/shops/{etsy.shop_id}/listings/{lid}/images",
+                              files={"image": (os.path.basename(p), fh)}, data={"rank": last + n})
+                waiting = load_new_photos()
+                waiting[lid].remove(p)
+                save_new_photos(waiting)
+                log.writerow([lid, "photo: " + os.path.basename(p), "ok", ""])
+            ok += 1
+        except EtsyError as e:
+            unfinished.add(lid)
+            what = "photo: " + os.path.basename(p) if p else "photos"
+            log.writerow([lid, what, "FAILED", log_detail(e)])
+            print(f"  ! {lid}: {what} wasn't added: {e}" if p else f"  ! {lid}: {e}")
+            fail += 1
+    return ok, fail, unfinished
+
+
+def _send_details(etsy, snap, secmap, listing_changes, log, total, step, unfinished):
+    ok = fail = done = 0
     for lid, ch in listing_changes.items():
         step += 1
         progress(step, total)
         fields = [change_field(k) for k in ch]
         try:
+            if lid in unfinished and ch.get("state") == "active":
+                raise EtsyError("not made live, because its new photos haven't all been added")
             # Don't overwrite edits made on Etsy since the export, and don't resend
             # changes that already went through on an earlier run.
             live = etsy.call("GET", f"/listings/{lid}")

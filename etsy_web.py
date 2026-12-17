@@ -238,8 +238,9 @@ class App:
         if snap and os.path.exists(eb.LISTINGS_CSV):
             with self.lock:
                 lc, ic, probs = eb.plan_changes(snap)
-            pending = len(set(lc) | set(ic))
-            problems = len(probs)
+                photos, photo_probs = eb.plan_photos(snap)
+            pending = len(set(lc) | set(ic) | set(photos))
+            problems = len(probs) + len(photo_probs)
         return {
             "demo": self.demo, "configured": configured, "hosted": bool(self.password),
             "signed_in": os.path.exists(eb.TOKEN_FILE),
@@ -260,6 +261,8 @@ class App:
             rows = eb.read_csv(eb.LISTINGS_CSV)
             vrows = eb.read_csv(eb.VARIATIONS_CSV) if os.path.exists(eb.VARIATIONS_CSV) else []
             lc, ic, problems = eb.plan_changes(snap)
+            new_photos = eb.load_new_photos()
+            problems += eb.plan_photos(snap)[1]
         variations = {}
         for v in vrows:
             variations.setdefault(v["listing_id"], []).append({
@@ -286,7 +289,8 @@ class App:
                 "who_made": r.get("who_made", ""), "when_made": r.get("when_made", ""),
                 "variations": variations.get(lid, []),
                 "original_state": orig.get("state", ""),
-                "changed": lid in lc or lid in ic, "problems": probs.get(lid, []),
+                "new_photos": new_photos.get(lid, []),
+                "changed": lid in lc or lid in ic or lid in new_photos, "problems": probs.get(lid, []),
             })
         return {"listings": out, "sections": sorted(secmap.values()),
                 "exported_at": snap.get("exported_at")}
@@ -298,6 +302,8 @@ class App:
         secmap = {int(k): v for k, v in snap["sections"].items()}
         with self.lock:
             lc, ic, problems = eb.plan_changes(snap)
+            photos, photo_problems = eb.plan_photos(snap)
+            problems += photo_problems
         groups = {}
 
         def group(lid):
@@ -329,6 +335,10 @@ class App:
                         "kind": "variation", "variation": key, "field": f, "label": eb.LABELS[f],
                         "old": shown_value(old[f]),
                         "new": shown_value(f"{v:.2f}" if f == "price" else v)})
+        for lid, paths in photos.items():
+            names = ", ".join(os.path.basename(p) for p in paths)
+            group(lid)["changes"].append({"kind": "photos", "field": "photos", "label": "new photos",
+                                          "old": "", "new": names})
         plist = []
         for p in problems:
             m = re.match(r"(\d+)", p)
@@ -386,6 +396,14 @@ class App:
         self.busy()
         listings = body.get("listings") or {}
         variations = body.get("variations") or {}
+        photos = {str(k): v for k, v in (body.get("photos") or {}).items()}
+        for lid, paths in photos.items():
+            if lid not in self.snapshot().get("listings", {}):
+                raise Problem(f"Listing {lid} isn't in your downloaded shop.")
+            if len(paths) > eb.MAX_PHOTOS:
+                raise Problem(f"A listing can have at most {eb.MAX_PHOTOS} photos.")
+            if not all(re.fullmatch(r"images/[^/\\]+", str(p)) for p in paths):  # only photos added here
+                raise Problem("Those photos can't be used. Add them again.")
         with self.lock:
             if not os.path.exists(eb.LISTINGS_CSV):
                 raise Problem("Download your shop first.")
@@ -414,6 +432,8 @@ class App:
                 eb.write_csv(eb.LISTINGS_CSV, eb.LISTING_COLS, rows)
             if variations:
                 eb.write_csv(eb.VARIATIONS_CSV, eb.VARIATION_COLS, vrows)
+            if photos:
+                eb.save_new_photos({**eb.load_new_photos(), **photos})
         return {"ok": True}
 
     def discard(self, body):
@@ -423,7 +443,7 @@ class App:
         self.busy()
         lid, field, variation = body.get("listing_id"), body.get("field"), body.get("variation")
         lid = str(lid) if lid else None
-        if field and field not in LISTING_FIELDS | VARIATION_FIELDS:
+        if field and field not in LISTING_FIELDS | VARIATION_FIELDS | {"photos"}:
             raise Problem(f"'{field}' can't be discarded here.")
         snap = self.snapshot()
         if not snap:
@@ -432,6 +452,8 @@ class App:
         do_listing = variation is None and (not field or field in LISTING_FIELDS)
         do_variations = not field or field in VARIATION_FIELDS
         with self.lock:
+            if variation is None and field in (None, "photos"):
+                eb.save_new_photos({k: v for k, v in eb.load_new_photos().items() if lid and k != lid})
             if do_listing:
                 rows = eb.read_csv(eb.LISTINGS_CSV)
                 for r in rows:
@@ -811,6 +833,8 @@ def make_handler(app, port_holder):
                 query = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 if path == "/api/photos":
                     return self._run(app.photos, query.get("id"))
+                if path == "/api/new-photo":  # one added here, that Etsy doesn't have yet
+                    return self._uploaded_photo(query.get("name") or "")
                 if path == "/api/shop-setup":
                     return self._run(app.shop_setup, "fresh" in query)
                 if path in routes_get:
@@ -819,7 +843,7 @@ def make_handler(app, port_holder):
             if path.startswith("/library/"):
                 return self._library_file(path)
             if path.startswith("/photos/") and app.demo:
-                return self._demo_photo(path[len("/photos/"):])
+                return self._uploaded_photo(path[len("/photos/"):])
             self._static(path)
 
         def do_POST(self):
@@ -900,8 +924,8 @@ def make_handler(app, port_holder):
                 except OSError:
                     pass  # they closed the page part way
 
-        def _demo_photo(self, name):
-            """The pretend shop's photos are the ones that were uploaded here."""
+        def _uploaded_photo(self, name):
+            """A photo that was added here. (The pretend shop's photos are these too.)"""
             ctype = PHOTO_TYPES.get(os.path.splitext(name)[1].lower())
             full = os.path.join(eb.HERE, "images", name)
             if not ctype or os.path.basename(name) != name or not os.path.isfile(full):

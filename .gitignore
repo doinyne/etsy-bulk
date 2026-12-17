@@ -2,6 +2,8 @@ config.json
 tokens.json
 backups/
 logs/
+/new_photos.json
+/images/
 __pycache__/
 .venv/
 .DS_Store
