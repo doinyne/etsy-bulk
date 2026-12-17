@@ -724,6 +724,7 @@ def make_handler(app, port_holder):
         "/api/library/text": app.library.write_text, "/api/library/rename": app.library.rename,
         "/api/library/delete": app.library.delete,
         "/api/ai/connect": app.studio.connect, "/api/ai/disconnect": app.studio.disconnect, "/api/ai/make": app.studio.make,
+        "/api/ai/improve": app.studio.improve,
         "/api/ai/keep": app.studio.keep, "/api/ai/discard": app.studio.discard,
     }
 

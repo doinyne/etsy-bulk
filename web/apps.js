@@ -240,9 +240,11 @@
       "Open a picture to see how big it can be printed and still look sharp.",
       "Keep your own copy of important artwork too. Deleting a file from the Library can't be undone."]],
     studio: ["Design Studio", [
-      "Design Studio is in the Start menu. Describe a picture, choose its shape and size, and an AI makes it for you.",
+      "Design Studio is in the Start menu. Choose A picture or Some text, describe what you want, and an AI makes it for you.",
+      "Some text writes sayings, poems, titles and listing descriptions. Open one to change the wording, save it to the Library, or press Put it in a picture to turn it into a print. Check the spelling in the finished picture: AIs sometimes get letters wrong.",
       "Press AI Accounts to connect an AI company you have an account with. You paste in a key from their website, and they charge you directly. Set a spending limit there if you can.",
-      "Finished pictures wait in Design Studio, even if you close it. Save the ones you like to the Library, and throw the rest away.",
+      "Press Improve my words to turn a rough idea for a picture into a fuller description, then check it and change anything you like. Claude can write but can't make pictures, so for those you need one of the others.",
+      "Everything you make waits in Design Studio, even if you close it. Save the ones you like to the Library, and throw the rest away.",
       "Open a picture to see how big it prints. Most AI pictures are too small for large prints, so choose the biggest size offered for artwork you plan to sell.",
       "Etsy asks you to say in your listing when AI helped make the artwork. The Library remembers which pictures were made with AI."]],
     delete: ["Deleting", [
