@@ -128,8 +128,8 @@ def test_listings_include_sizes_and_sections(downloaded):
 def test_download_again_wont_silently_throw_away_edits(downloaded):
     lid = downloaded.shop.ids("leopard")
     downloaded.post("/api/edits", {"listings": {lid: {"title": "Unsent"}}})
-    out = downloaded.post("/api/refresh", {}, expect=400)
-    assert "unsent changes on 1 listing" in out["error"]
+    job = downloaded.run_job("/api/refresh")
+    assert job["result"]["kept"] == 1 and listing(downloaded, lid)["title"] == "Unsent"
     downloaded.run_job("/api/refresh", {"discard": True})
     assert listing(downloaded, lid)["title"] != "Unsent"
 
@@ -284,3 +284,11 @@ def test_many_files_at_once_all_load(web):
 
     with concurrent.futures.ThreadPoolExecutor(40) as pool:
         assert list(pool.map(fetch, range(40))) == [200] * 40
+
+
+def test_the_terms_are_accepted_once_on_this_computer(web):
+    state = web.get("/api/state")
+    assert state["terms_accepted"] is False
+    web.post("/api/terms", {"version": "something else"}, 400)
+    web.post("/api/terms", {"version": state["terms_version"]})
+    assert web.get("/api/state")["terms_accepted"] is True

@@ -398,6 +398,18 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 12px 0; }
 .desc-nav { gap: 10px; }
 .desc-nav select { min-width: 0; width: 0; }
 .note ul { margin: 4px 0 0; padding-left: 20px; }
+.job-notes { display: flex; flex-direction: column; gap: 10px; }
+.job-notes p { margin: 0; }
+.job-notes p + p { margin-top: 8px; }
+.moved-note { margin-top: 12px; }
+.problems { max-height: 170px; }
+.problem { padding: 6px 0; }
+.problem + .problem { border-top: 1px solid var(--note-line); }
+.problem.conflict, .problem .choose { flex-wrap: nowrap; }
+.problem .choose { flex: none; gap: 8px; }
+html.pocket .problems { max-height: 260px; }
+html.pocket .problem.conflict { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 10px 0; }
+html.pocket .problem .choose { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .new-sizes td.num { width: 118px; }
 .new-sizes td.size + td + td + td { width: 170px; }
 .new-sizes td.x { width: 54px; }
@@ -1078,3 +1090,12 @@ html.pocket .ai-account .grow { flex: 1 1 100%; }
 html.pocket .page.roomy.studio { padding: 8px 6px 20px; }
 html.pocket .studio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; }
 html.pocket .studio-pic .libpic { height: 170px; }
+
+/* Terms of use, and Etsy's notice on the desktop */
+.page.roomy.terms { display: flex; flex-direction: column; gap: 18px; line-height: 1.5; }
+.terms p { margin: 0; }
+.terms .small { font-size: 0.85em; color: var(--muted); }
+.terms .agree { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
+.terms .agree input { margin-top: 3px; flex: none; }
+.desk-notice { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 24px; text-align: center; font-size: 12px; line-height: 1.5; color: #fff; text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.5); }
+html.t26:not(.pocket) .desk-notice { bottom: var(--dock); }

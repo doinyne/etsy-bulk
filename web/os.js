@@ -408,7 +408,7 @@
     LOS.msgBox({ title, icon: "error", text: err && err.message ? err.message : String(err) });
 
   /** Run a background job on the server and show a classic progress window. */
-  LOS.runJob = function (path, body, { title, verb, flyFrom = "computer", flyTo = "globe", describe } = {}) {
+  LOS.runJob = function (path, body, { title, verb, flyFrom = "computer", flyTo = "globe", describe, closeWhen } = {}) {
     return new Promise(async (resolve) => {
       const label = el("div", { text: verb || "Working..." });
       const count = el("div", { class: "hint", text: "" });
@@ -477,6 +477,7 @@
       LOS.emit("job", false);
       LOS.emit("data-changed");
       LOS.refreshState();
+      if (closeWhen && job && job.status === "done" && closeWhen(job)) w.close(true); // nothing to read
     });
   };
 
@@ -505,7 +506,8 @@
     desktop().append(el("div", { class: "desk-logo", "aria-hidden": "true" },
       el("span", { html: icon("logo"), style: { display: "contents" } }),
       el("div", { class: "desk-name", html: LOS.logoHtml() }),
-      el("div", { class: "desk-hint", text: "Pick a program from the bar below, or press Start." })));
+      el("div", { class: "desk-hint", text: "Pick a program from the bar below, or press Start." })),
+      el("div", { class: "desk-notice", text: LOS.ETSY_NOTICE }));
   }
 
   function renderTasks() {
@@ -630,7 +632,9 @@
       LOS.sound("start");
     }
     await statePromise;
+    if (LOS.state && !LOS.state.terms_accepted) await LOS.askTerms();
     setInterval(() => { if (!document.hidden) LOS.refreshState(); }, 5000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) LOS.refreshState(); });
     LOS.emit("ready", LOS.state);
   };
 })();

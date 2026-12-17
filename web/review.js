@@ -15,7 +15,7 @@
     const discardBtn = el("button", { class: "btn", onclick: () => discardAll() }, "Undo all...");
     const fee = el("div", { class: "note warn hidden" });
     const problemsBox = el("fieldset", { class: "hidden" }, el("legend", { text: "Problems: these will be skipped until fixed" }));
-    const problemsList = el("div", { class: "scrollbox", style: { maxHeight: "140px" } });
+    const problemsList = el("div", { class: "scrollbox problems" });
     problemsBox.append(problemsList);
     const tree = el("div", { class: "tree", tabindex: "0", "aria-label": "Changes" });
     const body = el("div", { style: { display: "flex", flexDirection: "column", gap: "8px", flex: "1", minHeight: "0" } },
@@ -28,13 +28,26 @@
     let data = null;
     const collapsed = new Set();
     async function load() {
-      try { data = await LOS.api("/api/review"); } catch (e) { return LOS.error(e); }
-      render();
+      try {
+        data = await LOS.api("/api/review");
+        if (data.stale && await LOS.freshen()) data = await LOS.api("/api/review");
+      } catch (e) { return LOS.error(e); }
+      if (view) render();
     }
     view = { load };
 
     function render() {
       const c = data.counts;
+      if (data.stale) {
+        headline.textContent = "A fresh copy is needed";
+        sub.textContent = "";
+        sendBtn.textContent = "Send to Etsy";
+        sendBtn.disabled = discardBtn.disabled = true;
+        fee.classList.add("hidden");
+        problemsBox.classList.add("hidden");
+        tree.replaceChildren(el("div", { class: "empty", style: { padding: "30px", textAlign: "center" } }, ...LOS.staleNote()));
+        return w.status([""]);
+      }
       headline.textContent = c.changes
         ? `${plural(c.listings, "listing")}, ${plural(c.changes, "change")}` + (c.problems ? `. ${plural(c.problems, "problem")}.` : ".")
         : c.problems ? `${plural(c.problems, "problem")} to fix` : "No changes waiting";
@@ -48,10 +61,12 @@
       fee.textContent = `${plural(data.activations, "listing")} will be made live. Etsy charges its listing fee when a listing is made live.`;
 
       problemsBox.classList.toggle("hidden", !data.problems.length);
-      problemsList.replaceChildren(...data.problems.map((p) => el("div", { class: "row", style: { padding: "4px 0" } },
+      problemsList.replaceChildren(...data.problems.map((p) => el("div", { class: "row problem" + (p.conflict ? " conflict" : "") },
         el("span", { html: icon("warn"), style: { display: "contents" } }),
         el("span", { class: "grow selectable" }, el("b", { text: p.title ? p.title.slice(0, 60) + ": " : "" }), p.message),
-        p.listing_id ? el("button", { class: "btn small", text: "Fix", onclick: () => fix(p.listing_id) }) : null)));
+        p.conflict ? el("span", { class: "row choose" }, ...[["mine", "Keep mine"], ["etsy", "Use Etsy's"]].map(([keep, text]) =>
+          el("button", { class: "btn small", text, onclick: () => settle(p.conflict, keep) })))
+          : p.listing_id ? el("button", { class: "btn small", text: "Fix", onclick: () => fix(p.listing_id) }) : null)));
 
       tree.replaceChildren();
       if (!data.listings.length) {
@@ -103,6 +118,11 @@
       if (LOS.data.loaded) go(); else LOS.loadListings().then(go);
     }
 
+    async function settle(conflict, keep) {
+      try { await LOS.api("/api/settle", { ...conflict, keep }); await LOS.loadListings(); LOS.refreshState(); }
+      catch (e) { LOS.error(e); }
+    }
+
     async function discardAll() {
       const ok = await LOS.confirm("Undo every unsent change? Your listings go back to how they are on Etsy (as of your last download).",
         { ok: "Undo all", icon: "warn", title: "Undo all changes" });
@@ -134,7 +154,7 @@
               })));
             if (fails.some((f) => f.includes("changed on Etsy since"))) {
               box.append(el("div", { class: "note warn", text: "Some listings were changed on Etsy since you last downloaded your shop. " +
-                "We skipped them so the newer edits on Etsy aren't overwritten. Download your shop again, then redo those changes." }));
+                "We skipped them so the newer edits on Etsy aren't overwritten. Download your shop again: your changes are kept, and you can choose which version to use." }));
             }
             box.append(el("div", { class: "hint", text: "Anything that failed stays in Review Changes, so you can fix it and send again." }));
           }

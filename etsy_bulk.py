@@ -22,13 +22,14 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import secrets
 import sys
 import threading
 import time
 import urllib.parse
 import webbrowser
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 
@@ -56,6 +57,10 @@ TOKEN_URL = "https://api.etsy.com/v3/public/oauth/token"
 CONNECT_URL = "https://www.etsy.com/oauth/connect"
 SCOPES = "listings_r listings_w shops_r"
 PAUSE = 0.15  # seconds between calls; Etsy allows ~10 requests/second
+MAX_AGE = 6 * 3600      # seconds: Etsy's terms don't allow showing listings older than this
+REFRESH_AFTER = 5 * 3600  # fetch a fresh copy from here, so there's time before MAX_AGE
+KEEP_BACKUPS_DAYS = 30
+FILES_LOCK = threading.RLock()  # held while the downloaded shop and spreadsheets are replaced together
 STATES = ["active", "draft", "inactive", "expired", "sold_out"]
 
 # Listing fields you can edit in listings.csv (price/quantity/SKU live in variations.csv)
@@ -619,7 +624,173 @@ def open_log(name):
 # ----------------------------------------------------------------------------
 # export
 # ----------------------------------------------------------------------------
+def same_value(field, a, b):
+    """Do two spreadsheet values mean the same thing?"""
+    if field in ("tags", "materials"):
+        return norm_list(a) == norm_list(b)
+    if field in ("should_auto_renew", "is_enabled"):
+        return norm_bool(a) == norm_bool(b)
+    if field in ("price", "quantity"):
+        try:
+            parse = parse_price if field == "price" else parse_quantity
+            return parse(a) == parse(b)
+        except (ValueError, OverflowError):
+            pass  # not a number yet: compare what was typed
+    a, b = (str("" if v is None else v).replace("\r\n", "\n").strip() for v in (a, b))
+    return a.lower() == b.lower() if field == "state" else a == b
+
+
+def snapshot_rows(snap):
+    """The spreadsheet rows for a downloaded shop: (listing rows, variation rows)."""
+    sections = {int(k): v for k, v in snap["sections"].items()}
+    lrows = [listing_row(l, sections) for l in snap["listings"].values()]
+    vrows = []
+    for lid, l in snap["listings"].items():
+        if snap["inventories"].get(lid):
+            vrows += variation_rows(l, snap["inventories"][lid])
+    return lrows, vrows
+
+
+def keep_unsent(old, snap, lrows, vrows):
+    """Put edits that haven't been sent onto the rows of a fresh download.
+
+    If Etsy's value changed too, the edit is kept but held back (snap["conflicts"]) until
+    the user picks one, so neither is lost quietly. Returns (number kept, what was lost)."""
+    if not old:
+        return 0, []
+    held = {(c["listing_id"], c["variation"], c["field"]) for c in find_conflicts(old)}
+    old_lrows, old_vrows = snapshot_rows(old)
+    kept, lost = 0, []
+    snap["conflicts"] = []
+    for path, fields, before, now in (
+            (LISTINGS_CSV, EDITABLE, old_lrows, lrows),
+            (VARIATIONS_CSV, ["price", "quantity", "sku", "is_enabled"], old_vrows, vrows)):
+        if not os.path.exists(path):
+            continue
+
+        def key(r):
+            return str(r.get("listing_id") or "").strip(), (r.get("variation") or "").strip()
+        before, now = ({key(r): r for r in rows} for rows in (before, now))
+        for row in read_csv(path):
+            k = lid, variation = key(row)
+            if k not in before:
+                continue
+            for f in fields:
+                mine = row.get(f)
+                if mine is None or same_value(f, mine, before[k][f]):
+                    continue
+                if k not in now:
+                    if lid in snap["listings"] and lid not in snap["inventories"]:
+                        raise EtsyError(f"couldn't download the prices for listing {lid}, which has "
+                                        f"changes you haven't sent. Nothing was changed, so your "
+                                        f"edits are safe. Try again in a few minutes")
+                    lost.append(f"{lid}: your unsent {LABELS[f]}"
+                                + (f" for {variation}" if variation else "")
+                                + f" ({shown(mine, 200)}) was removed, because "
+                                + ("that size" if lid in snap["listings"] else "the listing")
+                                + " is no longer on Etsy")
+                    continue
+                theirs = now[k][f]
+                if same_value(f, mine, theirs):
+                    continue  # Etsy already has it
+                if (lid, variation, f) in held or not same_value(f, theirs, before[k][f]):
+                    snap["conflicts"].append({"listing_id": lid, "variation": variation, "field": f})
+                now[k][f] = mine
+                kept += 1
+    return kept, lost
+
+
+def find_conflicts(snap):
+    """Edits held back because Etsy's value changed too, while the edit is still there."""
+    if not snap.get("conflicts"):
+        return []
+    lrows, vrows = snapshot_rows(snap)
+    on_etsy = {(str(r["listing_id"]), r.get("variation", ""), f): r[f]
+               for rows, fields in ((lrows, EDITABLE), (vrows, ["price", "quantity", "sku", "is_enabled"]))
+               for r in rows for f in fields}
+    edited = {}
+    for path in (LISTINGS_CSV, VARIATIONS_CSV):
+        if os.path.exists(path):
+            for r in read_csv(path):
+                edited[(r.get("listing_id") or "", (r.get("variation") or "").strip(), path)] = r
+    out = []
+    for c in snap["conflicts"]:
+        lid, variation, f = c["listing_id"], c["variation"], c["field"]
+        path = LISTINGS_CSV if f in EDITABLE else VARIATIONS_CSV
+        row, k = edited.get((lid, variation, path)), (lid, variation, f)
+        if row and k in on_etsy and row.get(f) is not None and not same_value(f, row[f], on_etsy[k]):
+            out.append({**c, "mine": row[f], "etsy": on_etsy[k]})
+    return out
+
+
+def forget_settled_conflicts(snap):
+    """After an edit: one put back to Etsy's value no longer needs a choice."""
+    if snap.get("conflicts"):
+        snap["conflicts"] = [{k: c[k] for k in ("listing_id", "variation", "field")} for c in find_conflicts(snap)]
+        save_snapshot(snap)
+
+
+def conflict_text(c):
+    return (f"{c['listing_id']}: the {LABELS[c['field']]}"
+            + (f" for {c['variation']}" if c["variation"] else "")
+            + f" was also changed on Etsy. Yours: {shown(c['mine'], 80)}. "
+              f"On Etsy now: {shown(c['etsy'], 80)}. Choose which to keep")
+
+
+def settle_conflict(conflict, keep_mine):
+    """Keep the user's value (it can then be sent) or go back to the one on Etsy."""
+    with FILES_LOCK:
+        snap = load_snapshot()
+        where = ("listing_id", "variation", "field")
+        match = [c for c in find_conflicts(snap) if all(c[k] == conflict[k] for k in where)]
+        if not match:
+            return False
+        if not keep_mine:
+            c = match[0]
+            path, cols = ((LISTINGS_CSV, LISTING_COLS) if c["field"] in EDITABLE
+                          else (VARIATIONS_CSV, VARIATION_COLS))
+            rows = read_csv(path)
+            for r in rows:
+                if (r.get("listing_id"), (r.get("variation") or "").strip()) == (c["listing_id"], c["variation"]):
+                    r[c["field"]] = c["etsy"]
+            write_csv(path, cols, rows)
+        snap["conflicts"] = [c for c in snap["conflicts"] if any(c[k] != conflict[k] for k in where)]
+        save_snapshot(snap)
+    return True
+
+
+def snapshot_age(snap):
+    """Seconds since the shop was downloaded (times without a zone are this computer's)."""
+    try:
+        then = datetime.fromisoformat(snap["exported_at"]).astimezone()
+    except (KeyError, TypeError, ValueError):
+        return float("inf")
+    return (datetime.now().astimezone() - then).total_seconds()
+
+
+def prune_backups():
+    """Delete backups over KEEP_BACKUPS_DAYS old, but always keep the newest. Returns how many."""
+    stamped = []
+    for name in os.listdir(BACKUP_DIR) if os.path.isdir(BACKUP_DIR) else []:
+        m = re.fullmatch(r"export_(\d{4}-\d\d-\d\d_\d{6})\.json", name)
+        if m:
+            try:
+                stamped.append((datetime.strptime(m.group(1), "%Y-%m-%d_%H%M%S"), name))
+            except ValueError:
+                pass  # not one of ours
+    limit, gone = datetime.now() - timedelta(days=KEEP_BACKUPS_DAYS), 0
+    for when, name in sorted(stamped)[:-1]:
+        if when < limit:
+            try:
+                os.remove(os.path.join(BACKUP_DIR, name))
+                gone += 1
+            except OSError:
+                pass  # open in another program: next time
+    return gone
+
+
 def cmd_export(args):
+    started = datetime.now().astimezone()  # the copy is as old as the start of the download
     etsy = Etsy(load_config())
     print(f"Shop ID: {etsy.shop_id}. Downloading listings...")
     listings = etsy.all_listings()
@@ -638,32 +809,46 @@ def cmd_export(args):
             print(f"  {i}/{len(listings)}")
 
     listings.sort(key=lambda l: (l.get("state") != "active", l.get("title", "")))
-    lrows = [listing_row(l, sections) for l in listings]
-    vrows = []
-    for l in listings:
-        inv = inventories.get(str(l["listing_id"]))
-        if inv:
-            vrows += variation_rows(l, inv)
-
-    os.makedirs(BACKUP_DIR, exist_ok=True)
-    snap = {"exported_at": datetime.now().isoformat(), "shop_id": etsy.shop_id,
+    snap = {"exported_at": started.isoformat(), "shop_id": etsy.shop_id,
             "shop_name": etsy.shop_name,
             "sections": {str(k): v for k, v in sections.items()},
             "listings": {str(l["listing_id"]): l for l in listings},
             "inventories": inventories}
+    os.makedirs(BACKUP_DIR, exist_ok=True)
     stamped = os.path.join(BACKUP_DIR, f"export_{datetime.now():%Y-%m-%d_%H%M%S}.json")
-    for p in (SNAPSHOT_FILE, stamped):
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(snap, f)
+    with open(stamped, "w", encoding="utf-8") as f:
+        json.dump(snap, f)
+    prune_backups()
 
-    write_csv(LISTINGS_CSV, LISTING_COLS, lrows)
-    write_csv(VARIATIONS_CSV, VARIATION_COLS, vrows)
-    save_new_photos({})  # a fresh download starts with nothing waiting to be sent
+    lrows, vrows = snapshot_rows(snap)
+    kept, lost = 0, []
+    with FILES_LOCK:
+        photos = {}
+        if not getattr(args, "discard", False):
+            kept, lost = keep_unsent(load_snapshot(), snap, lrows, vrows)
+            waiting = load_new_photos()
+            photos = {k: v for k, v in waiting.items() if k in snap["listings"]}
+            kept += sum(map(len, photos.values()))
+            lost += [f"{k}: your new photos were removed, because the listing is no longer on Etsy"
+                     for k in waiting if k not in photos]
+        write_csv(LISTINGS_CSV, LISTING_COLS, lrows)
+        write_csv(VARIATIONS_CSV, VARIATION_COLS, vrows)
+        save_new_photos(photos)
+        # last: if this stops halfway, sending still compares with the old copy and skips what moved
+        save_snapshot(snap)
+    clashes = find_conflicts(snap)
     if not os.path.exists(NEW_LISTINGS_CSV):
         write_csv(NEW_LISTINGS_CSV, NEW_COLS, [])
     print(f"\nDone.\n  listings.csv    {len(lrows)} listings (titles, descriptions, tags, sections...)"
           f"\n  variations.csv  {len(vrows)} rows (price, quantity, SKU for every size/option)"
           f"\n  backup saved in {os.path.relpath(stamped, HERE)}")
+    if kept:
+        print(f"\nKept {kept} change(s) you haven't sent yet.")
+    for c in clashes:
+        print("  ! " + conflict_text(c))
+    for line in lost:
+        print("  ! " + line)
+    return {"listings": len(lrows), "kept": kept, "conflicts": len(clashes), "lost": lost}
 
 
 # ----------------------------------------------------------------------------
@@ -673,7 +858,9 @@ def plan_changes(snap):
     """Compare the edited CSVs with the last export. Returns (listing_changes, inv_changes, problems)."""
     sections = snap["sections"]
     name_to_section = {v.strip().lower(): int(k) for k, v in sections.items()}
-    listing_changes, problems = {}, []
+    conflicts = find_conflicts(snap)
+    listing_changes, problems = {}, [conflict_text(c) for c in conflicts]
+    held = {(c["listing_id"], c["variation"], c["field"]) for c in conflicts}
 
     for row in read_csv(LISTINGS_CSV):
         lid = str(row.get("listing_id", "")).strip()
@@ -686,7 +873,7 @@ def plan_changes(snap):
         before = listing_row(old, {int(k): v for k, v in sections.items()})
         ch = {}
         for f in EDITABLE:
-            if f not in row:
+            if f not in row or (lid, "", f) in held:
                 continue
             new_v, old_v = row[f], before[f]
             if f in ("tags", "materials"):
@@ -761,6 +948,7 @@ def plan_changes(snap):
                 ch["sku"] = (row.get("sku") or "").strip()
             if "is_enabled" in row and norm_bool(row["is_enabled"]) != bool(o["is_enabled"]):
                 ch["is_enabled"] = norm_bool(row["is_enabled"])
+            ch = {f: v for f, v in ch.items() if (lid, key, f) not in held}
             if ch:
                 inv_changes.setdefault(lid, {})[key] = ch
 
@@ -814,11 +1002,23 @@ def change_field(api_key):
     return "section" if api_key == "shop_section_id" else api_key
 
 
+def ask_about_conflicts(snap):
+    """Let the user pick between their edit and a newer value on Etsy."""
+    for c in find_conflicts(snap):
+        print(conflict_text(c) + ".")
+        choice = ask("Type mine or etsy, or press Enter to decide later: ").lower()
+        if choice in ("mine", "etsy"):
+            settle_conflict(c, choice == "mine")
+    return load_snapshot()
+
+
 def cmd_apply(args):
     if not os.path.exists(SNAPSHOT_FILE):
         sys.exit(f"First download your shop: {hint('export')}.")
     with open(SNAPSHOT_FILE, encoding="utf-8") as f:
         snap = json.load(f)
+    if not getattr(args, "previewed", False) and (MENU_MODE or sys.stdin.isatty()):
+        snap = ask_about_conflicts(snap)
     listing_changes, inv_changes, problems = plan_changes(snap)
     photos, photo_problems = plan_photos(snap)
     problems += photo_problems
@@ -905,8 +1105,9 @@ def mark_sent_inventory(snap, lid, changes):
 
 
 def save_snapshot(snap):
-    with open(SNAPSHOT_FILE, "w", encoding="utf-8") as f:
+    with open(SNAPSHOT_FILE + ".tmp", "w", encoding="utf-8") as f:
         json.dump(snap, f)
+    os.replace(SNAPSHOT_FILE + ".tmp", SNAPSHOT_FILE)  # never leaves half a file
 
 
 def load_snapshot():
@@ -968,7 +1169,7 @@ def _send_changes(snap, secmap, listing_changes, inv_changes, photos):
           f"Log: {os.path.relpath(log_path, HERE)}")
     if fail:
         print(f"If a listing was changed on Etsy since your download, download your shop "
-              f"again ({hint('export')}) and redo it.")
+              f"again ({hint('export')}). Your edits are kept.")
     return {"ok": ok, "failed": fail, "already_done": done,
             "log": os.path.relpath(log_path, HERE)}
 
@@ -1032,7 +1233,7 @@ def _send_details(etsy, snap, secmap, listing_changes, log, total, step, unfinis
             if moved:
                 raise EtsyError(f"the {', '.join(moved)} was changed on Etsy since your "
                                 f"export, so this listing was skipped to avoid overwriting "
-                                f"it. Export again and redo this one")
+                                f"it. Your edit is kept: export again, then choose which to keep")
             if not todo:
                 log.writerow([lid, "details: " + ", ".join(fields), "already done", ""])
                 mark_sent_details(snap, lid, ch)
@@ -1070,7 +1271,7 @@ def _send_inventory(etsy, snap, inv_changes, log, total, step):
             if live != then:
                 raise EtsyError("prices or sizes were changed on Etsy since your export, "
                                 "so this listing was skipped to avoid overwriting them. "
-                                "Export again and redo this one")
+                                "Your edits are kept: export again, then send them")
             etsy.call("PUT", f"/listings/{lid}/inventory", json=wanted)
             log.writerow([lid, "price/qty/sku", "ok", json.dumps(vs, ensure_ascii=False)])
             mark_sent_inventory(snap, lid, vs)
@@ -1410,7 +1611,7 @@ def cmd_delete(args):
     for p in problems:
         print("  skipped: " + p)
     print("\nDeleted listings can't be restored on Etsy. Their details stay in backups/ "
-          "if you need to recreate them.")
+          f"for {KEEP_BACKUPS_DAYS} days if you need to recreate them.")
     if not args.go:
         print("\nThis was a dry run. Nothing was deleted.\n"
               "To delete them, run:  python etsy_bulk.py delete --go")
@@ -1578,7 +1779,9 @@ def main():
                                              "Run with no command for a simple menu.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("auth", help="sign in to Etsy").set_defaults(fn=cmd_auth)
-    sub.add_parser("export", help="download all listings to CSV").set_defaults(fn=cmd_export)
+    e = sub.add_parser("export", help="download all listings to CSV (keeps edits you haven't sent)")
+    e.add_argument("--discard", action="store_true", help="throw away edits you haven't sent")
+    e.set_defaults(fn=cmd_export)
     a = sub.add_parser("apply", help="send spreadsheet edits to Etsy")
     a.add_argument("--go", action="store_true", help="actually make the changes")
     a.set_defaults(fn=cmd_apply)

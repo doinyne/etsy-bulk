@@ -1,6 +1,7 @@
 """The privacy policy has to stay true to what the tool really does."""
 import os
 import re
+import time
 
 import etsy_ai
 import etsy_bulk as eb
@@ -22,9 +23,37 @@ def test_the_policy_matches_how_long_logins_last():
     assert etsy_web.LOCKOUT_SECONDS == 15 * 60 and "for 15 minutes" in policy()
 
 
-def test_the_policy_carries_etsys_trademark_notice():
-    assert ("The term 'Etsy' is a trademark of Etsy, Inc. This application uses the Etsy API "
-            "but is not endorsed or certified by Etsy, Inc.") in policy()
+def web_file(name):
+    with open(os.path.join(etsy_web.WEB_DIR, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_etsys_trademark_notice_is_shown_word_for_word():
+    # From Etsy's API terms of 5 November 2026, section 1
+    notice = ("The term 'Etsy' is a trademark of Etsy, Inc. This Application uses Etsy's API, "
+              "but is not endorsed or certified by Etsy.")
+    assert etsy_web.ETSY_NOTICE == notice and notice in etsy_web.login_page().decode()
+    assert all(notice in web_file(f) for f in ("privacy.html", "terms.html", "terms.js"))
+
+
+def test_the_terms_have_what_etsy_asks_for():
+    page = web_file("terms.html")
+    disclaimer = ('THIS APPLICATION IS SOLELY PROVIDED BY DEAN LEWIS (THE "APPLICATION DEVELOPER"). YOU ACKNOWLEDGE THAT ETSY, INC. AND ITS '
+                  "AFFILIATES ARE NOT THE APPLICATION DEVELOPER, DO NOT PROVIDE THE APPLICATION SERVICE, AND MAKE NO WARRANTIES OF ANY "
+                  "KIND WITH RESPECT TO THE APPLICATION OR DATA ACCESSED THROUGH IT.")
+    assert disclaimer in page and disclaimer in web_file("terms.js")
+    assert "mailto:" in page and "at least 30 days' notice" in page
+    made = time.strptime(re.search(r"Last updated: (.+?)<", page)[1], "%d %B %Y")
+    assert time.strftime("%Y-%m-%d", made) == etsy_web.TERMS_VERSION  # change both together, so people are asked again
+    for target in re.findall(r'href="#([^"]+)"', page):
+        assert f'id="{target}"' in page
+
+
+def test_breaches_are_reported_as_fast_as_etsy_asks():
+    plan = os.path.join(os.path.dirname(etsy_web.WEB_DIR), "docs", "data-breach-plan.md")
+    with open(plan, encoding="utf-8") as f:
+        text = f.read()
+    assert "dpo@etsy.com" in text and "24 hours" in text and "within 24 hours" in policy()
 
 
 def test_the_policy_page_loads_nothing_from_other_sites():
