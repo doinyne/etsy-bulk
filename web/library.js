@@ -394,7 +394,7 @@
             item ? el("a", { class: "btn", href: url(item) + "?download", download: item.name, text: "Download" }) : null,
             el("button", { class: "btn", text: "Cancel", onclick: () => d.close(true) }),
             el("button", { class: "btn default", text: "Save", onclick: save }))) });
-      area.focus();
+      LOS.focus(area);
     }
 
     load();

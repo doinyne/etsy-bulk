@@ -15,6 +15,7 @@
       else if (k === "html") e.innerHTML = v;
       else if (k === "style" && typeof v === "object") Object.assign(e.style, v);
       else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (k === "autofocus") e.dataset.focus = ""; // LOS.focus decides: on a phone it would open the keyboard
       else if (v === true) e.setAttribute(k, "");
       else e.setAttribute(k, v);
     }
@@ -116,6 +117,40 @@
   };
   pocketQuery.addEventListener("change", applyPocket);
   LOS.applyPocket = applyPocket;
+
+  // ---------------------------------------------------------------- the phone's keyboard
+  // It opens only when someone taps a field, and goes away when they tap anything else, press
+  // Done, or move to another page. Phones do little of this by themselves.
+  const NOT_TYPED = ["checkbox", "radio", "file", "button", "submit", "range", "color"];
+  const isTyped = (e) => !!e && (e.tagName === "TEXTAREA" || (e.tagName === "INPUT" && !NOT_TYPED.includes(e.type)));
+  const hideKeyboard = () => { if (LOS.isPocket() && isTyped(document.activeElement)) document.activeElement.blur(); };
+  /** Move the cursor without scrolling. On a phone, never into a text field the person didn't tap. */
+  LOS.focus = (e) => { if (LOS.isPocket() && isTyped(e)) hideKeyboard(); else e.focus({ preventScroll: true }); };
+  /** Show a new page from its top. */
+  LOS.toTop = (e) => { hideKeyboard(); for (; e; e = e.parentElement) e.scrollTop = 0; };
+  const tappedAway = (e) => {
+    const t = e.target, now = document.activeElement;
+    if (!LOS.isPocket() || !isTyped(now) || !t.closest || isTyped(t) || isTyped(t.closest("label")?.control)) return;
+    if (t.closest(".tagbox")?.contains(now)) return;
+    return now;
+  };
+  // Buttons: put the keyboard away first, so what was typed is counted before the button does its job.
+  document.addEventListener("click", (e) => tappedAway(e)?.blur(), true);
+  // Anywhere else: iPhones don't send a click for plain text or gaps. (A scroll never gets this far.)
+  document.addEventListener("pointerup", (e) => {
+    const was = tappedAway(e);
+    if (was) setTimeout(() => { if (document.activeElement === was) was.blur(); }, 80);
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing && e.target.tagName === "INPUT") setTimeout(hideKeyboard, 0);
+  });
+  document.addEventListener("focusin", (e) => {
+    if (e.target.tagName === "INPUT" && isTyped(e.target) && !e.target.enterKeyHint) e.target.enterKeyHint = "done";
+  });
+  // an iPhone can leave the whole screen pushed up after its keyboard closes
+  document.addEventListener("focusout", () => setTimeout(() => {
+    if (LOS.isPocket() && !isTyped(document.activeElement)) window.scrollTo(0, 0);
+  }, 60));
 
   // ---------------------------------------------------------------- sound
   let audio = null;
@@ -228,6 +263,7 @@
     w.setTitle = (t) => { w.title = t; titleText.textContent = t; renderTasks(); };
     w.focus = () => {
       if (WM.top && WM.top !== w && WM.top.modal && !w.modal) return;
+      if (!win.contains(document.activeElement)) hideKeyboard();
       WM.z += 2;
       if (shade) shade.style.zIndex = WM.z - 1;
       win.style.zIndex = WM.z;
@@ -255,8 +291,8 @@
     };
     WM.wins.set(id, w);
     w.focus();
-    const first = win.querySelector("[autofocus]") || (o.modal && win.querySelector(".buttons .default, .buttons .btn"));
-    if (first) setTimeout(() => first.focus({ preventScroll: true }), 0); else win.focus();
+    const first = win.querySelector("[data-focus]") || (o.modal && win.querySelector(".buttons .default, .buttons .btn"));
+    if (first) setTimeout(() => LOS.focus(first), 0); else win.focus({ preventScroll: true });
     return w;
   };
 
@@ -362,7 +398,7 @@
       buttons.forEach((label, i) => btns.append(el("button", {
         class: "btn" + (i === defaultButton ? " default" : ""), text: label,
         onclick: () => { w.result = label; w.close(true); } })));
-      setTimeout(() => btns.children[defaultButton]?.focus(), 0);
+      setTimeout(() => btns.children[defaultButton]?.focus({ preventScroll: true }), 0);
       LOS.sound(ic === "error" ? "error" : ic === "warn" || ic === "question" ? "ding" : null);
     });
   };

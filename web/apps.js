@@ -219,7 +219,8 @@
       "Press F2 to rename a listing's title right in the list.",
       "A red ✎ means the listing has changes you haven't sent yet. A yellow ⚠ means something needs fixing before Etsy will accept it."]],
     bulk: ["Changing many listings at once", [
-      "Select listings in My Shop, then use the toolbar or the Actions menu: change prices (by %, by £, or to an exact price, with rounding), set stock, find and replace, add or remove tags, add text to descriptions, move to a section, hide or make live.",
+      "Select listings in My Shop, then use the toolbar or the Actions menu: change prices (by %, by £, or to an exact price, with rounding), set stock, find and replace, add or remove tags, edit descriptions, move to an existing section, hide or make live.",
+      "Edit descriptions (the Text button) lists wording the selected listings already share, such as an old offer. Tick a line to take it out of every listing that has it, add new text at the start or end, then check each description and type in any you want to change yourself.",
       "Each one shows a preview of exactly what will change before anything is added."]],
     send: ["Review and send", [
       "Review Changes lists every change, old value crossed out and new value in green. Click undo to drop a single change.",
@@ -254,6 +255,7 @@
     const show = (k) => {
       const [title, paras] = TOPICS[k] || TOPICS.start;
       text.replaceChildren(el("h2", { text: title, style: { marginTop: "0" } }), ...paras.map((p) => el("p", { text: p })));
+      LOS.toTop(text);
       list.querySelectorAll("tr").forEach((tr) => tr.classList.toggle("sel", tr.dataset.k === k));
     };
     list.append(el("table", {}, el("tbody", {}, ...Object.entries(TOPICS).map(([k, [t]]) =>
