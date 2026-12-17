@@ -1099,3 +1099,77 @@ html.pocket .studio-pic .libpic { height: 170px; }
 .terms .agree input { margin-top: 3px; flex: none; }
 .desk-notice { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 24px; text-align: center; font-size: 12px; line-height: 1.5; color: #fff; text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.5); }
 html.t26:not(.pocket) .desk-notice { bottom: var(--dock); }
+
+/* ---------- Trends ---------- */
+:root { --chart: #000080; }
+html.t26 { --chart: #6d3bff; }
+html.t26.dark { --chart: #8f68ff; }
+.trends { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; padding: 8px; }
+.trend-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; }
+.trend-filters input { width: 210px; }
+.trend-filters input, .trend-filters select { padding: 7px 10px; min-height: 34px; }
+.trend-filters label { display: flex; align-items: center; gap: 8px; }
+.trend-main { display: flex; gap: 20px; flex: 1; min-height: 0; }
+.trend-list .p-week, .trend-list .p-month, .trend-list .p-year { width: 100px; text-align: right; }
+.trend-list .p-line { width: 140px; padding-left: 22px; }
+.trend-list th.sortable { padding: 0; }
+.trend-list th button { width: 100%; padding: 8px 10px; border: 0; background: none; text-align: inherit; font-weight: inherit; cursor: pointer; white-space: nowrap; }
+.trend-list th.on { font-weight: bold; }
+.trend-list tbody tr { cursor: pointer; }
+/* beside the details, only the chosen period stays, so the names have room */
+.trends.reading .trend-list :is(.p-week, .p-month, .p-year):not(.on) { display: none; }
+.trend-list tbody td, html.t26:not(.pocket) .trend-list tbody td { height: 46px; }
+.trend-list .p-name .chip { margin-left: 10px; }
+.trend-name { border: 0; padding: 0; background: none; text-align: left; cursor: pointer; }
+.trend-list button:focus-visible, .trend-chart:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
+.trend-list tr.sel button:focus-visible { outline-color: currentColor; }
+.chip.trend-popular { background: #ffd9a8; color: #7a3a00; }
+.chip.trend-growing { background: #c9f5d3; color: #0f5f30; }
+.chip.trend-fading { background: #dcdcdc; color: #444; }
+.change-by { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.change-by .arrow { font-size: 0.7em; margin-right: 5px; vertical-align: 1px; color: var(--muted); }
+.change-by.up .arrow { color: var(--new); }
+.change-by.down .arrow { color: var(--old); }
+.trend-list tr.sel .change-by .arrow { color: inherit; }
+.trend-list .spark svg { display: block; width: 100px; height: 28px; }
+.spark path, .trend-chart path { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+html:not(.t26) .trend-list tr.sel .spark path { stroke: #fff; }
+.trend-side { flex: 0 0 350px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 4px 12px 12px 20px; border-left: 1px solid var(--shadow); }
+html.t26 .trend-side { border-left-color: var(--line-strong); }
+.trend-side h2, .trend-side h3, .trend-side p, .trend-side dl, .trend-side dd { margin: 0; }
+.trend-side h3 { font-size: 1em; }
+.trend-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.trend-badges { display: flex; align-items: center; gap: 10px; margin-top: -10px; }
+.trend-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.trend-stats dt { color: var(--muted); margin-bottom: 5px; }
+.trend-stats dd { font-size: 1.3em; font-weight: bold; }
+.trend-figure { display: flex; flex-direction: column; gap: 12px; }
+.trend-figure .hint { line-height: 1.45; }
+.trend-chart { position: relative; padding-top: 34px; touch-action: pan-y; cursor: crosshair; }
+.trend-chart svg { display: block; width: 100%; height: auto; }
+.trend-chart text { fill: var(--muted); font-size: 11px; }
+.trend-chart .grid { stroke: var(--line); }
+.trend-chart .cross { stroke: var(--muted); }
+.trend-chart circle { fill: var(--chart); stroke: var(--face); stroke-width: 2; }
+.trend-tip { position: absolute; top: 0; display: flex; gap: 8px; padding: 6px 10px; background: var(--note); border: 1px solid var(--note-line); white-space: nowrap; pointer-events: none; }
+html.t26 .trend-tip { border-radius: 8px; }
+.trend-months summary { cursor: pointer; padding: 4px 0; }
+.trend-months table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.trend-months th { font-weight: normal; color: var(--muted); }
+.trend-months th, .trend-months td { text-align: left; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.trend-months th:last-child, .trend-months td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.trend-next { display: flex; flex-wrap: wrap; gap: 12px; }
+.trend-next .btn { flex: 1; padding: 9px 14px; white-space: nowrap; }
+html.pocket .trends { padding: 4px 2px; gap: 14px; }
+html.pocket .trend-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+html.pocket .trend-filters input { grid-column: 1 / -1; width: 100%; }
+html.pocket .trend-filters label { flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; }
+html.pocket .trends.reading .trend-filters, html.pocket .trends.reading .trend-list { display: none; }
+html.pocket .trend-side { flex: 1; border: 0; padding: 4px 4px 20px; }
+html.pocket .trend-list thead { display: none; }
+html.pocket .trend-list td { white-space: normal; height: auto; padding: 12px 8px; border-bottom: 1px solid var(--line); }
+html.pocket .trend-list .p-name .chip { display: block; width: fit-content; margin: 7px 0 0; }
+html.pocket .trend-list td:is(.p-week, .p-month, .p-year) { display: none; }
+html.pocket .trend-list td.on { display: table-cell; width: 78px; }
+html.pocket .trend-list .p-line { width: 100px; padding-left: 8px; }
+html.pocket .trend-list .spark svg { width: 84px; }
