@@ -9,6 +9,8 @@ __pycache__/
 .DS_Store
 demo/
 /library/
+/studio/
+/ai.json
 .pytest_cache/
 dist/
 build/

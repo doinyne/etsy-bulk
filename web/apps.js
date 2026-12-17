@@ -67,14 +67,14 @@
 
   // ---------------------------------------------------------------- Control Panel
   LOS.register("control", { title: "Control Panel", short: "Control", icon: "control", pin: 5,
-    owns: (id) => ["control", "connection", "display", "sounds"].includes(id), open: openControl });
+    owns: (id) => ["control", "connection", "ai-accounts", "display", "sounds"].includes(id), open: openControl });
   function openControl() {
     if (LOS.WM.get("control")) return LOS.WM.get("control").restore();
     const item = (ic, label, fn) => el("button", { class: "desk-icon", ondblclick: fn, onkeydown: (e) => { if (e.key === "Enter") fn(); },
       onclick: (e) => { grid.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); e.currentTarget.classList.add("selected"); if (LOS.isPocket()) fn(); } },
       el("span", { html: icon(ic), style: { display: "contents" } }), el("span", { text: label }));
     const grid = el("div", { class: "cp-grid" },
-      item("key", "Etsy Connection", openConnection), item("display", "Display", openDisplay),
+      item("key", "Etsy Connection", openConnection), item("studio", "AI Accounts", LOS.openAiAccounts), item("display", "Display", openDisplay),
       item("sound", "Sounds", openSounds), item("logo", "About BatchwiseLab", () => LOS.open("about")));
     return LOS.WM.open({ id: "control", title: "Control Panel", icon: "control", width: 470, height: 300,
       body: el("div", { style: { display: "flex", flexDirection: "column", flex: "1" } }, grid),
@@ -194,7 +194,6 @@
   // ---------------------------------------------------------------- coming soon
   const soon = {
     trends: ["Trends", "trends", "See what's selling on Etsy right now, so you know which prints to make next."],
-    studio: ["Design Studio", "studio", "Create new artwork ideas with AI, ready to turn into prints."],
     orders: ["Orders", "orders", "Send orders straight to your print partner and track them."],
   };
   for (const [id, [title, ic, text]] of Object.entries(soon)) {
@@ -240,6 +239,12 @@
       "Press Add files, or drag files onto the window. Press New text to write something, such as a quote for a print.",
       "Open a picture to see how big it can be printed and still look sharp.",
       "Keep your own copy of important artwork too. Deleting a file from the Library can't be undone."]],
+    studio: ["Design Studio", [
+      "Design Studio is in the Start menu. Describe a picture, choose its shape and size, and an AI makes it for you.",
+      "Press AI Accounts to connect an AI company you have an account with. You paste in a key from their website, and they charge you directly. Set a spending limit there if you can.",
+      "Finished pictures wait in Design Studio, even if you close it. Save the ones you like to the Library, and throw the rest away.",
+      "Open a picture to see how big it prints. Most AI pictures are too small for large prints, so choose the biggest size offered for artwork you plan to sell.",
+      "Etsy asks you to say in your listing when AI helped make the artwork. The Library remembers which pictures were made with AI."]],
     delete: ["Deleting", [
       "Select listings in My Shop and choose Delete. You'll be offered Hide instead, which keeps the listing so you can bring it back.",
       "To delete for good, type the confirmation shown (for example DELETE 3). Deleted listings can't be restored on Etsy."]],

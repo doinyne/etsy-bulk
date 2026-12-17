@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import etsy_bulk as eb
+import etsy_ai
 import etsy_library as library
 
 OPEN_BROWSER = webbrowser.open  # kept before demo mode swaps in the pretend Etsy sign-in
@@ -141,6 +142,7 @@ class App:
         self.job = None
         self.server = None
         self.library = library.Library(hosted=bool(public_host))
+        self.studio = etsy_ai.Studio(self.library, hosted=bool(password or public_host), demo=demo)
         self.setup, self.setup_lock = None, threading.Lock()  # see shop_setup
         # on a server: the password (salted hash), the web address it's reached by,
         # who is logged in (session id -> expiry) and recent wrong passwords per address
@@ -711,6 +713,7 @@ def make_handler(app, port_holder):
         "/api/history": lambda q: app.history(),
         "/api/job": lambda q: {"job": app.job.summary() if app.job else None},
         "/api/library": lambda q: app.library.list(),
+        "/api/ai": lambda q: app.studio.status(),
     }
     routes_post = {
         "/api/edits": app.edit, "/api/discard": app.discard, "/api/keys": app.save_keys,
@@ -720,6 +723,8 @@ def make_handler(app, port_holder):
         "/api/delete": app.delete, "/api/open-folder": app.open_folder, "/api/quit": app.quit,
         "/api/library/text": app.library.write_text, "/api/library/rename": app.library.rename,
         "/api/library/delete": app.library.delete,
+        "/api/ai/connect": app.studio.connect, "/api/ai/disconnect": app.studio.disconnect, "/api/ai/make": app.studio.make,
+        "/api/ai/keep": app.studio.keep, "/api/ai/discard": app.studio.discard,
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -842,6 +847,8 @@ def make_handler(app, port_holder):
                 return self._send(404, {"error": "not found"})
             if path.startswith("/library/"):
                 return self._library_file(path)
+            if path.startswith("/studio/"):
+                return self._studio_picture(path[len("/studio/"):])
             if path.startswith("/photos/") and app.demo:
                 return self._uploaded_photo(path[len("/photos/"):])
             self._static(path)
@@ -923,6 +930,16 @@ def make_handler(app, port_holder):
                     shutil.copyfileobj(f, self.wfile, 256 * 1024)
                 except OSError:
                     pass  # they closed the page part way
+
+        def _studio_picture(self, picture_id):
+            """One that an AI made, waiting to be saved. Protected the same way as Library files."""
+            try:
+                full, picture = app.studio.open(picture_id)
+                with open(full, "rb") as f:
+                    data = f.read()
+            except (library.LibraryProblem, OSError):
+                return self._send(404, {"error": "not found"})
+            self._send(200, data, library.SHOWN[picture["ext"]], headers=[("Cross-Origin-Resource-Policy", "same-origin")])
 
         def _uploaded_photo(self, name):
             """A photo that was added here. (The pretend shop's photos are these too.)"""
