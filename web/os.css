@@ -1061,6 +1061,16 @@ html.t26.pocket .tabs button { padding: 9px 8px; }
 .studio-modes { gap: 24px; }
 .studio-pic .saying { padding: 16px; width: 100%; max-height: 100%; overflow: hidden; white-space: pre-wrap; text-align: center; line-height: 1.5; font-size: 1.1em; color: #000; }
 .studio-detail textarea { width: 100%; resize: vertical; }
+.studio-start-empty { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.studio-start { display: flex; flex-direction: column; gap: 20px; }
+.studio-start-pic { display: flex; gap: 18px; align-items: center; }
+.studio-start-pic .libpic { width: 120px; height: 120px; flex: none; }
+.studio-start-about { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.studio-start-about b { overflow-wrap: anywhere; }
+.studio-start-about .row { gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.studio-actions { display: flex; flex-direction: column; gap: 10px; }
+.studio-actions .row { gap: 10px; flex-wrap: wrap; }
+.studio-actions .btn.on { box-shadow: inset 0 0 0 2px var(--select); }
 .studio-first { display: flex; flex-direction: column; gap: 14px; max-width: 520px; line-height: 1.5; }
 .studio-first p { margin: 0; }
 .studio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 26px 20px; }
