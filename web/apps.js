@@ -173,7 +173,7 @@
         LOS.version() === "97" ? el("fieldset", {}, el("legend", { text: "Wallpaper" }), sw) : null,
         el("fieldset", {}, el("legend", { text: "Comfort" }),
           el("div", {}, el("label", {}, large, "Large text (easier to read)")),
-          el("div", { style: { marginTop: "6px" } }, el("label", {}, boot, "Show the start-up screen"))),
+          LOS.version() === "97" ? el("div", { style: { marginTop: "6px" } }, el("label", {}, boot, "Show the start-up screen")) : null),
         el("div", { class: "buttons" }, el("button", { class: "btn default", text: "OK", onclick: () => LOS.WM.get("display").close() }))) });
   }
 
