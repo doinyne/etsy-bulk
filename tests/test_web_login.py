@@ -1,6 +1,7 @@
 """BatchwiseLab on a server: nothing works without the password."""
 import http.client
 import os
+import re
 import socket
 import stat
 import threading
@@ -62,12 +63,16 @@ def hosted(shop, monkeypatch):
     server.server_close()
 
 
-def test_strangers_are_sent_to_the_log_on_page(hosted):
+def test_strangers_see_the_front_page_then_the_log_on_page(hosted):
     app, visitor = hosted
     v = visitor()
-    status, headers, _ = v.request("GET", "/", token=False)
-    assert status == 303 and headers["Location"] == "/login"
+    status, headers, page = v.request("GET", "/", token=False)
+    assert status == 200 and b'href="/login"' in page and app.token.encode() not in page
+    assert etsy_web.ETSY_NOTICE.encode() in page and b'href="/privacy"' in page and b'href="/terms"' in page
+    for picture in re.findall(rb'src="(/home/[a-z]+\.jpg)"', page):  # its pictures are open too
+        assert v.request("GET", picture.decode(), token=False)[0] == 200
     assert v.request("GET", "/os.js", token=False)[0] == 303
+    assert v.request("GET", "/index.html", token=False)[0] == 303
     status, _, page = v.request("GET", "/login", token=False)
     assert status == 200 and b"Log on to BatchwiseLab" in page and app.token.encode() not in page
 

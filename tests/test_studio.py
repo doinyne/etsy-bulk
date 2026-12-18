@@ -40,6 +40,7 @@ def company(monkeypatch):
             "https://api.openai.com/v1/models": {"data": [{"id": i} for i in (
                 "gpt-5.5", "gpt-image-1.5", "gpt-image-2.5-flare", "gpt-image-2.5-flare-2026-09-08", "dall-e-3")]},
             "https://api.openai.com/v1/images/generations": {"data": [{"b64_json": b64(png(1024, 1536))}]},
+            "https://api.openai.com/v1/images/edits": {"data": [{"b64_json": b64(png(1024, 1536))}]},
             "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000": {"models": [
                 {"name": "models/gemini-nano-banana-3", "displayName": "Nano Banana 3"},
                 {"name": "models/gemini-3.1-flash-lite-image"}, {"name": "models/gemini-3-pro"}]},
@@ -55,7 +56,7 @@ def company(monkeypatch):
             "https://openrouter.ai/api/v1/key": {"data": {}},
             "https://openrouter.ai/api/v1/images/models": {"data": [
                 {"id": "a/big", "name": "Big", "supported_parameters": {"aspect_ratio": {"values": ["1:1", "2:3", "9:16"]}, "resolution": {"values": ["512", "1K", "4K"]}}},
-                {"id": "a/plain", "name": "Plain", "supported_parameters": {"aspect_ratio": {"values": ["1:1"]}}},
+                {"id": "a/plain", "name": "Plain", "supported_parameters": {"aspect_ratio": {"values": ["1:1"]}, "input_references": {"min": 0, "max": 16}}},
                 {"id": "a/vector", "name": "V", "supported_parameters": {"aspect_ratio": {"values": ["1:1"]}, "output_format": {"values": ["svg"]}}},
                 {"id": "a/k3-edit", "name": "E", "supported_parameters": {"aspect_ratio": {"values": ["1:1"]}}},
                 {"id": "a/remove-background", "name": "R", "supported_parameters": {}}]},
@@ -306,3 +307,40 @@ def test_companies_that_keep_copies_are_asked_not_to(web, company):  # noqa: F81
         connect(web, p)
         write(web, p)
     assert [c[3]["store"] for c in company.made()] == [False, False]
+
+
+def test_a_picture_can_be_the_starting_point(web, company):  # noqa: F811
+    for p in ("openai", "gemini", "openrouter"):
+        connect(web, p)
+    start = {"name": "Leopard print.png", "data": b64(png(40, 60))}
+    assert [m["changes"] for m in account(web, "openrouter")["models"]] == [False, True]
+    make(web, start=start)
+    make(web, "gemini", "gemini-nano-banana-3", start=start)
+    now = make(web, "openrouter", "a/plain", shape="1:1", start=start)
+    openai, gemini, router = company.made()
+    assert openai[1].endswith("/images/edits") and openai[3]["images"] == [{"image_url": "data:image/png;base64," + start["data"]}]
+    assert gemini[3]["input"][1] == {"type": "image", "mime_type": "image/png", "data": start["data"]}
+    assert router[3]["input_references"] == [{"type": "image_url", "image_url": {"url": "data:image/png;base64," + start["data"]}}]
+    assert {p["made_from"] for p in now["pictures"]} == {"Leopard print.png"}
+    item = web.post("/api/ai/keep", {"id": now["pictures"][0]["id"]})["item"]
+    assert item["made_from"] == "Leopard print.png"
+
+
+def test_a_starting_picture_is_checked_before_anything_is_sent(web, company):  # noqa: F811
+    connect(web, "openrouter")
+    connect(web, "custom", url="https://ai.example.com/v1", model="my-model")
+    good = {"name": "x.png", "data": b64(png(4, 4))}
+    assert "can't start from a picture" in make(web, "openrouter", "a/big", expect=400, start=good)["error"]
+    assert "can't start from a picture" in make(web, "custom", "my-model", expect=400, start=good)["error"]
+    assert "didn't arrive properly" in make(web, "openrouter", "a/plain", shape="1:1", expect=400, start={"data": "not a picture!"})["error"]
+    assert "wasn't a picture" in make(web, "openrouter", "a/plain", shape="1:1", expect=400, start={"data": b64(b"GIF89a....")})["error"]
+    assert not company.made()
+
+
+def test_older_openai_and_google_connections_can_change_pictures(web, company):  # noqa: F811
+    connect(web)
+    saved = json.load(open(os.path.join(eb.HERE, "ai.json")))
+    for m in saved["openai"]["models"]:
+        del m["changes"]
+    json.dump(saved, open(os.path.join(eb.HERE, "ai.json"), "w"))
+    assert all(m["changes"] for m in account(web, "openai")["models"])

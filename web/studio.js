@@ -15,6 +15,13 @@
   const take = (next) => { ai = next; redraw(); if (accounts) accounts(); return ai; };
   const able = (what) => (ai ? ai.providers.filter((p) => p.connected && p[what]) : []);
   const isText = (x) => x.kind === "text";
+  // ready-made instructions for changing a picture: the words are filled in, and they can change them before making it
+  const ACTIONS = [
+    ["More like this", "Make a new version of this artwork with the same subject, style and colours, but a fresh composition. Keep it suitable for a printed wall art piece."],
+    ["New lettering", "Redesign this artwork around bold, beautiful lettering. Keep any words spelled exactly as they are, and keep the main idea and colours."],
+    ["Dark version", "Make a dark version of this artwork: a deep, dark background, with the other colours adjusted so they stand out against it. Keep everything else the same."],
+    ["New colours", "Keep this artwork exactly as it is, but give it a fresh set of colours that work well together."],
+    ["Simpler", "Make a simpler, cleaner version of this artwork, with fewer details and more space around the subject."]];
   const KINDS = { quote: "A quote or saying", poem: "A poem or verse", title: "A title or name", description: "A listing description", other: "Something else" };
 
   // ---------------------------------------------------------------- the accounts
@@ -87,7 +94,7 @@
           ...(custom ? [el("label", { text: "Web address:" }), address, el("label", { text: "Model name:" }), model] : []),
           el("label", { text: custom ? "Key (leave empty if it doesn't need one):" : "Your key:" }), key),
         el("p", { class: "hint", text: "The key is like a bank card, so don't share it. It's kept on this computer, only ever sent to the AI you're connecting, and never shown again. Checking it is free." }),
-        el("p", { class: "hint" }, custom ? "That AI" : p.name, " receives what you type in Design Studio, but nothing from your Etsy shop. ",
+        el("p", { class: "hint" }, custom ? "That AI" : p.name, " receives what you type in Design Studio and any picture you choose to change, but nothing from your Etsy shop. ",
           p.id === "gemini" ? "In the UK and Europe, Google asks for an account with billing turned on. " : null,
           el("a", { href: "/privacy#ai", target: "_blank", rel: "noopener", text: "How your information is used" })),
         problem,
@@ -96,14 +103,21 @@
   }
 
   // ---------------------------------------------------------------- the Studio
+  /** Open Design Studio ready to change a picture: { name, get } as LOS.pickFromLibrary gives. */
+  LOS.changeWithAI = function (picked) {
+    const w = openStudio();
+    if (w && w.startFrom) w.startFrom(picked);
+  };
+
   /** idea: words to start a picture with (Trends). */
   function openStudio(idea) {
     if (LOS.WM.get("studio")) {
       const open = LOS.WM.get("studio");
       open.restore();
-      if (idea) open.startWith(idea);
+      if (typeof idea === "string") open.startWith(idea);
       return open;
     }
+    if (typeof idea !== "string") idea = ""; // opened from the Start menu
     const last = Object.assign({}, LOS.prefs.studio);
     let mode = last.mode === "text" ? "text" : "picture";
     const ideas = { picture: "", text: "" }; // what's typed for each, kept when they switch
@@ -137,7 +151,9 @@
     const better = el("button", { class: "btn small", onclick: improve });
     const undo = el("button", { class: "btn small", text: "Put my words back", onclick: () => { words.value = mine; mine = null; helper(); } });
     const help = el("div", { class: "row studio-help" }, better, undo, el("span", { class: "hint", text: "" }));
-    const form = el("div", { class: "studio-form" },
+    let start = null; // the picture to change: { name, data, src, ratio }
+    const startBox = el("div", { class: "studio-start" });
+    const form = el("div", { class: "studio-form" }, startBox,
       el("div", { class: "form" }, ask, words), help,
       el("div", { class: "studio-choices" }, ...[["AI:", who], ["Kind:", kind], ["Version:", model], ["Shape:", shape], ["Size:", size], ["How many:", count]]
         .map(([t, s]) => el("label", { "data-for": s === kind ? "text" : [model, shape, size].includes(s) ? "picture" : null }, el("span", { text: t }), s))),
@@ -153,8 +169,69 @@
       select.value = options.some(([v]) => v === wanted) ? wanted : options.length ? options[0][0] : "";
       return select.value;
     };
+    function drawStart() {
+      startBox.classList.toggle("hidden", mode !== "picture");
+      if (!start) {
+        startBox.replaceChildren(el("div", { class: "studio-start-empty" },
+          el("button", { class: "btn", text: "Start from a picture", onclick: chooseStart }),
+          el("span", { class: "hint", text: "Optional: change one of your own pictures from the Library." })));
+        return;
+      }
+      startBox.replaceChildren(
+        el("div", { class: "studio-start-pic" }, el("div", { class: "libpic" }, el("img", { src: start.src, alt: "" })),
+          el("div", { class: "studio-start-about" }, el("span", { class: "hint", text: "Starting from" }), el("b", { text: start.name }),
+            el("div", { class: "row" }, el("button", { class: "btn small", text: "Choose another", onclick: chooseStart }),
+              el("button", { class: "btn small", text: "Remove", "aria-label": "Remove the starting picture", onclick: () => { start = null; drawStart(); choices(); } })))),
+        el("div", { class: "studio-actions" }, el("span", { text: "What should the AI do with it?" }),
+          el("div", { class: "row" }, ...ACTIONS.map(([t, said]) => el("button", { class: "btn small" + (words.value === said ? " on" : ""), "aria-pressed": String(words.value === said), text: t,
+            onclick: () => { words.value = said; mine = null; drawStart(); helper(); } }))),
+          el("span", { class: "hint", text: "Or describe the change in your own words below." })));
+    }
+    async function chooseStart() {
+      const [picked] = await LOS.pickFromLibrary({ max: 1, hint: "Choose one of your own pictures to change." });
+      if (picked) await startFrom(picked);
+    }
+    async function startFrom(picked) {
+      w.status(["Getting the picture ready..."]);
+      try {
+        let file = await picked.get();
+        let src = URL.createObjectURL(file);
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        if (file.size > 8 * 1024 * 1024) { // a big print file: the AI only needs a smaller copy
+          const k = 2048 / Math.max(img.naturalWidth, img.naturalHeight);
+          const canvas = el("canvas", { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) });
+          const g = canvas.getContext("2d");
+          g.fillStyle = "#fff";
+          g.fillRect(0, 0, canvas.width, canvas.height);
+          g.drawImage(img, 0, 0, canvas.width, canvas.height);
+          file = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.92));
+          URL.revokeObjectURL(src);
+          src = URL.createObjectURL(file);
+        }
+        const data = await new Promise((done, fail) => {
+          const r = new FileReader();
+          r.onload = () => done(String(r.result).split(",")[1]);
+          r.onerror = fail;
+          r.readAsDataURL(file);
+        });
+        if (start) URL.revokeObjectURL(start.src);
+        start = { name: picked.name, data, src, ratio: img.naturalWidth / img.naturalHeight };
+        const near = (s) => { const [a, b] = s.split(":").map(Number); return Math.abs(Math.log(a / b / start.ratio)); };
+        last.shape = Object.keys(SHAPE).sort((x, y) => near(x) - near(y))[0]; // keep its shape
+        if (mode !== "picture") setMode("picture");
+        if (!words.value.trim()) words.value = ACTIONS[0][1];
+        drawStart();
+        choices();
+        LOS.toTop(page);
+        w.status(["Choose what to do with the picture, then make it"]);
+      } catch (e) { LOS.error(e, "Design Studio"); w.status([""]); }
+    }
+
     function choices() {
       const n = Number(count.value);
+      drawStart();
       ask.textContent = ASK[mode];
       words.setAttribute("aria-label", ASK[mode]);
       words.placeholder = mode === "text" ? "e.g. A calm saying about walking in the rain, for a bathroom print"
@@ -165,15 +242,21 @@
         const writers = able("writes");
         const p = writers.find((x) => x.id === fill(who, writers.map((x) => [x.id, x.name]), last.writer));
         go.textContent = n === 1 ? "Write it" : `Write ${n} versions`;
+        go.disabled = false;
         price.textContent = !p || p.practice ? "Pretend text costs nothing." : `${p.name} charges your account a small amount each time.`;
         return;
       }
-      const usable = able("draws");
+      // with a picture to change, only the AIs that can take one
+      const fits = (x) => !start || x.changes;
+      const usable = able("draws").filter((x) => x.models.some(fits));
       const p = usable.find((x) => x.id === fill(who, usable.map((x) => [x.id, x.name]), last.provider));
-      const m = p && p.models.find((x) => x.id === fill(model, p.models.map((x) => [x.id, x.name]), last.model));
+      const m = p && p.models.find((x) => x.id === fill(model, p.models.filter(fits).map((x) => [x.id, x.name]), last.model));
+      if (start && !usable.length) price.textContent = "None of your connected AIs can start from a picture. Remove it, or connect OpenAI, Google Gemini or OpenRouter.";
+      go.disabled = Boolean(start && !usable.length);
+      if (start && !usable.length) return;
       fill(shape, m ? m.shapes.map((s) => [s, SHAPE[s] || s]) : [], last.shape || "2:3");
       fill(size, m ? m.sizes.map((s) => [s, SIZE[s] || s]) : [], last.size);
-      go.textContent = `Make ${plural(n, "picture")}`;
+      go.textContent = start ? (n === 1 ? "Make the new version" : `Make ${n} new versions`) : `Make ${plural(n, "picture")}`;
       price.textContent = !p || p.practice ? "Pretend pictures cost nothing."
         : p.id === "custom" ? "Your AI may charge you for this, even if you don't keep it."
         : `${p.name} charges your account for ${n === 1 ? "it" : "each one"}, even if you don't keep ${n === 1 ? "it" : "them"}.`;
@@ -211,10 +294,12 @@
       remember();
       try {
         take(await LOS.api("/api/ai/make", { provider: who.value, prompt: words.value, count: Number(count.value),
-          ...(text ? { kind: "text", text_kind: kind.value } : { model: model.value, shape: shape.value, size: size.value }) }));
+          ...(text ? { kind: "text", text_kind: kind.value } : { model: model.value, shape: shape.value, size: size.value,
+            ...(start ? { start: { name: start.name, data: start.data } } : {}) }) }));
         grid.scrollIntoView({ block: "nearest", behavior: "smooth" });
       } catch (e) { LOS.error(e, "Design Studio"); }
       go.disabled = false;
+      choices();
     }
 
     // -- the pictures
@@ -284,9 +369,9 @@
       }
     }
     function details(p) {
-      const name = el("input", { type: "text", maxlength: 120, "aria-label": "Name", value: p.prompt.replace(/\s+/g, " ").slice(0, 50).trim() });
+      const name = el("input", { type: "text", maxlength: 120, "aria-label": "Name", value: p.made_from ? p.made_from.replace(/\.[a-z0-9]+$/i, "") + " (new version)" : p.prompt.replace(/\s+/g, " ").slice(0, 50).trim() });
       const facts = [["Made with", p.made_with], ...(p.width ? [["Pixels", `${p.width} x ${p.height}`], ...LOS.printSizes(p)] : []),
-        ...(cost(p) ? [["Cost", cost(p)]] : []), ["Your words", p.prompt]];
+        ...(cost(p) ? [["Cost", cost(p)]] : []), ...(p.made_from ? [["Started from", p.made_from]] : []), ["Your words", p.prompt]];
       const save = el("button", { class: "btn default", text: "Save to Library", onclick: async () => { if (await keep(p, { name: name.value }, save)) d.close(true); } });
       const d = LOS.WM.open({ title: "Your picture", icon: "frame", modal: true, width: 560, resizable: false,
         body: el("div", { class: "page roomy studio-detail" }, el("div", { class: "libpic" }, el("img", { src: url(p), alt: p.prompt })),
@@ -296,7 +381,14 @@
             el("button", { class: "btn", text: "Throw away", onclick: async () => {
               if (await LOS.confirm("Throw this picture away?\n\nThis can't be undone.", { ok: "Throw away", icon: "warn", title: "Your picture" }) && await discard([p.id])) d.close(true);
             } }),
-            el("button", { class: "btn", text: "Use these words", onclick: () => { reuse(p); d.close(true); } }), save)) });
+            el("button", { class: "btn", text: "Use these words", onclick: () => { reuse(p); d.close(true); } }),
+            el("button", { class: "btn", text: "Change it", onclick: () => {
+              d.close(true);
+              startFrom({ name: name.value.trim() || "Your picture", get: async () => {
+                const blob = await (await fetch(url(p))).blob();
+                return new File([blob], "picture." + p.ext, { type: blob.type });
+              } });
+            } }), save)) });
     }
 
     function textDetails(p) {
@@ -319,6 +411,7 @@
             } }), save)) });
     }
 
+    w.startFrom = startFrom;
     w.startWith = async (idea) => {
       const typed = (mode === "picture" ? words.value : ideas.picture).trim();
       if (typed && typed !== idea && !(await LOS.confirm("Replace the picture description you've already typed?", { ok: "Replace", icon: "question", title: "Design Studio" }))) return;

@@ -29,6 +29,7 @@ MAX_PROMPT = 4000
 MAX_AT_ONCE = 4                  # pictures being made at the same time
 MAX_WAITING = 60                 # pictures not yet saved or thrown away
 MAX_TEXT = 8000                  # the longest piece of text kept
+MAX_START = 15 * library.MB      # a picture to start from (the page sends a smaller copy of a print file)
 MAX_REPLY = 300 * library.MB     # the biggest pictures arrive as very long text
 TIMEOUT = (15, 600)              # big pictures can take minutes
 
@@ -49,7 +50,7 @@ PROVIDERS = {
     "custom": {"name": "Another AI", "about": "Any picture-making AI that works the same way as OpenAI's, including one on your own computer.", "keys": None},
 }
 PRACTICE = {"id": "practice", "name": "Practice AI", "practice": True,
-            "models": [{"id": "practice", "name": "Pretend pictures (free)", "shapes": SHAPES, "sizes": ["1K"]}]}
+            "models": [{"id": "practice", "name": "Pretend pictures (free)", "shapes": SHAPES, "sizes": ["1K"], "changes": True}]}
 
 
 class AIProblem(library.LibraryProblem):
@@ -180,6 +181,11 @@ def cleaned(text, limit):
     return text[:limit]
 
 
+def _data_url(start):
+    data, ext = start
+    return f"data:image/{'jpeg' if ext == 'jpg' else ext};base64,{base64.b64encode(data).decode()}"
+
+
 def _bearer(key):
     return {"Authorization": f"Bearer {key}"} if key else {}
 
@@ -215,11 +221,13 @@ class OpenAI:
         version = re.match(r"gpt-image-(\d+)", model_id)
         any_size = version and int(version[1]) >= 2  # older ones make three sizes only
         return {"id": model_id, "name": model_id.replace("gpt-image", "GPT Image").replace("-", " "),
-                "shapes": SHAPES if any_size else list(BASIC_SIZES), "sizes": list(PIXELS) if any_size else ["1K"]}
+                "shapes": SHAPES if any_size else list(BASIC_SIZES), "sizes": list(PIXELS) if any_size else ["1K"], "changes": True}
 
-    def make(self, model, prompt, shape, size):
-        reply = _ask(self.name, "POST", f"{self.base}/images/generations", self.key, _bearer(self.key),
-                     {"model": model["id"], "prompt": prompt, "n": 1, "size": pixels(shape, size)})
+    def make(self, model, prompt, shape, size, start=None):
+        body = {"model": model["id"], "prompt": prompt, "n": 1, "size": pixels(shape, size)}
+        if start:  # it changes the picture it's given
+            body["images"] = [{"image_url": _data_url(start)}]
+        reply = _ask(self.name, "POST", f"{self.base}/images/{'edits' if start else 'generations'}", self.key, _bearer(self.key), body)
         return self._first(reply), None
 
     def write(self, system, text):
@@ -253,7 +261,7 @@ class Custom(OpenAI):
         except AIProblem as e:  # plenty of them have no list of models: only a refused key or no answer matters
             if getattr(e, "status", None) in (None, 401, 403):
                 raise
-        return [{"id": self.model, "name": self.model, "shapes": list(BASIC_SIZES), "sizes": ["1K"]}]
+        return [{"id": self.model, "name": self.model, "shapes": list(BASIC_SIZES), "sizes": ["1K"]}]  # can't be sure it can change a picture
 
     def _first(self, reply):
         first = (reply.get("data") or [{}])[0]
@@ -291,7 +299,7 @@ class Gemini:
         for m in reply.get("models") or []:
             model_id = str(m.get("name") or "").rpartition("/")[2]
             if model_id.startswith("gemini") and re.search(r"-image$|nano-banana", model_id):
-                found.append({"id": model_id, "name": m.get("displayName") or model_id, "shapes": SHAPES, "sizes": self._sizes(model_id)})
+                found.append({"id": model_id, "name": m.get("displayName") or model_id, "shapes": SHAPES, "sizes": self._sizes(model_id), "changes": True})
         return sorted(found, key=lambda m: ("nano-banana" in m["id"], m["id"]), reverse=True)
 
     @staticmethod
@@ -300,9 +308,10 @@ class Gemini:
             return ["1K"]
         return SIZES if "nano-banana-3" in model_id else SIZES[:3]
 
-    def make(self, model, prompt, shape, size):
+    def make(self, model, prompt, shape, size, start=None):
+        given = [{"type": "image", "mime_type": _data_url(start)[5:].partition(";")[0], "data": base64.b64encode(start[0]).decode()}] if start else []
         reply = _ask(self.name, "POST", f"{self.base}/interactions", self.key, self._headers(),
-                     {"model": model["id"], "input": [{"type": "text", "text": prompt}], "store": False,
+                     {"model": model["id"], "input": [{"type": "text", "text": prompt}, *given], "store": False,
                       "response_format": {"type": "image", "mime_type": "image/jpeg", "aspect_ratio": shape, "image_size": size}})
         said = ""
         for step in reply.get("steps") or []:
@@ -341,13 +350,17 @@ class OpenRouter(OpenAI):
                 continue  # ones that only change a picture, or draw in a format shops can't print from
             found.append({"id": m["id"], "name": m.get("name") or m["id"], "shapes": shapes,
                           "sizes": [s for s in SIZES if s in choices("resolution")] or ["1K"],
-                          "sized": bool(choices("resolution"))})
+                          "sized": bool(choices("resolution")),
+                          # ASSUMPTION: the list names input_references for those that can start from a picture
+                          "changes": "input_references" in can})
         return sorted(found, key=lambda m: m["name"].lower())
 
-    def make(self, model, prompt, shape, size):
+    def make(self, model, prompt, shape, size, start=None):
         body = {"model": model["id"], "prompt": prompt, "aspect_ratio": shape}
         if model.get("sized"):
             body["resolution"] = size
+        if start:
+            body["input_references"] = [{"type": "image_url", "image_url": {"url": _data_url(start)}}]
         reply = _ask(self.name, "POST", f"{self.base}/images", self.key, _bearer(self.key), body)
         cost = (reply.get("usage") or {}).get("cost")
         return self._first(reply), cost if isinstance(cost, (int, float)) else None
@@ -395,7 +408,7 @@ class Practice:
             return text.rpartition("My idea:\n")[2] + ", as a bold screen print in three flat colours, with clear space around it."
         return "\n---\n".join(self.SAYINGS)
 
-    def make(self, model, prompt, shape, size):
+    def make(self, model, prompt, shape, size, start=None):
         time.sleep(0.5)
         w, h = (int(n) for n in (BASIC_SIZES.get(shape) or pixels(shape, "1K")).split("x"))
         mix = lambda a, b, t: bytes(int(x + (y - x) * t) for x, y in zip(a, b))
@@ -472,6 +485,9 @@ class Studio:
     def status(self, _=None):
         with self.lock:
             saved = self._accounts()
+            for i in ("openai", "gemini"):  # saved before pictures could be changed: all of theirs can
+                for m in saved.get(i, {}).get("models", []):
+                    m.setdefault("changes", True)
             providers = [{"id": i, **p, "connected": i in saved, "draws": can(i, "make"), "writes": can(i, "write"), "models": saved.get(i, {}).get("models", []),
                           **({"url": saved[i].get("url"), "model": saved[i].get("model")} if i == "custom" and i in saved else {})}
                          for i, p in PROVIDERS.items()]
@@ -586,15 +602,30 @@ class Studio:
             shape, size = body.get("shape"), body.get("size")
             if shape not in model["shapes"] or size not in model["sizes"]:
                 raise AIProblem(f"{model['name']} can't make that shape or size.")
+            start, start_name = self._start(body, model)
             self._room_for(count)
             maker = self._maker(provider)
             runs = [{"id": secrets.token_hex(16), "kind": "picture", "count": 1, "status": "making", "prompt": prompt, "provider": provider["id"],
                      "made_with": f"{provider['name']}: {model['name']}", "model": model["id"], "shape": shape, "size": size,
-                     "started": time.time()} for _ in range(count)]
+                     "started": time.time(), **({"made_from": start_name} if start else {})} for _ in range(count)]
             self.runs += runs
         for run in runs:
-            threading.Thread(target=self._make_one, args=(maker, model, run), daemon=True).start()
+            threading.Thread(target=self._make_one, args=(maker, model, run, start), daemon=True).start()
         return self.status()
+
+    @staticmethod
+    def _start(body, model):
+        """The picture to change, if there is one: (bytes, kind) and its name."""
+        given = body.get("start")
+        if not given:
+            return None, None
+        if not isinstance(given, dict) or not model.get("changes"):
+            raise AIProblem(f"{model['name']} can't start from a picture. Choose a different AI, or remove the picture.")
+        text = str(given.get("data") or "")
+        if len(text) > MAX_START * 4 // 3 + 4:
+            raise AIProblem("That picture is too big to send. Choose a smaller one.")
+        name = " ".join(str(given.get("name") or "").split())[:120] or "a picture"
+        return _picture(text), name
 
     def _make_text(self, body):
         prompt, kind, count = self._words(body), body.get("text_kind"), body.get("count", 1)
@@ -629,10 +660,10 @@ class Studio:
         except Exception as e:
             run.update(status="failed", error=f"Something unexpected went wrong ({type(e).__name__}).")
 
-    def _make_one(self, maker, model, run):
+    def _make_one(self, maker, model, run, start=None):
         try:
-            (data, ext), cost = maker.make(model, run["prompt"], run["shape"], run["size"])
-            picture = {k: run[k] for k in ("id", "kind", "prompt", "provider", "made_with", "model", "shape", "size")}
+            (data, ext), cost = maker.make(model, run["prompt"], run["shape"], run["size"], *([start] if start else []))
+            picture = {k: run[k] for k in ("id", "kind", "prompt", "provider", "made_with", "model", "shape", "size", "made_from") if k in run}
             picture.update(ext=ext, bytes=len(data), made=time.time(), cost=cost)
             with open(self._path(picture), "wb") as f:
                 f.write(data)
@@ -663,7 +694,7 @@ class Studio:
             stem = stem or library.clean_name(" ".join(picture["prompt"].split())[:50] + ".x")[0] or "Artwork"
             with open(path, "rb") as f:
                 item = self.library.add(f"{stem}.{picture['ext']}", os.path.getsize(path), f.read,
-                                        made={"made_with": picture["made_with"], "prompt": picture["prompt"]})["item"]
+                                        made={k: picture[k] for k in ("made_with", "prompt", "made_from") if k in picture})["item"]
             self._remove({picture["id"]})
         return {"item": item}
 

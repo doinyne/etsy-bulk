@@ -155,6 +155,7 @@
         const order = el("span", { class: "order" });
         const t = el("button", { class: "open", title: item.name, disabled: !ok, "aria-pressed": "false", onclick: () => {
           if (picked.has(item.id)) picked.delete(item.id);
+          else if (max === 1) { picked.clear(); picked.set(item.id, item); }
           else if (picked.size >= max) return LOS.msgBox({ icon: "info", text: "A listing can have at most 20 photos." });
           else picked.set(item.id, item);
           mark();
@@ -354,7 +355,7 @@
       const name = el("input", { type: "text", value: stem, maxlength: 120, "aria-label": "Name" });
       const facts = [["Type", item.ext.toUpperCase()], ["Size", size(item.size)],
         ...(item.width ? [["Pixels", `${item.width} x ${item.height}`], ...printSizes(item)] : []),
-        ["Added", when(item.added * 1000)], ...(item.made_with ? [["Made with AI", item.made_with], ["Your words", item.prompt]] : [])];
+        ["Added", when(item.added * 1000)], ...(item.made_with ? [["Made with AI", item.made_with], ...(item.made_from ? [["Started from", item.made_from]] : []), ["Your words", item.prompt]] : [])];
       const close = async () => {
         if (name.value.trim() && name.value.trim() !== stem) {
           try { await LOS.api("/api/library/rename", { id: item.id, name: name.value }); }
@@ -372,6 +373,10 @@
           el("div", { class: "buttons" },
             el("button", { class: "btn", text: "Delete", onclick: () => remove([item.id], () => d.close(true)) }),
             el("a", { class: "btn", href: url(item) + "?download", download: item.name, text: "Download" }),
+            item.kind === "picture" && usable(item) && LOS.changeWithAI ? el("button", { class: "btn", text: "Change with AI", onclick: () => {
+              d.close(true);
+              LOS.changeWithAI({ name: item.name, get: () => listingPhoto(item) });
+            } }) : null,
             el("button", { class: "btn default", text: "OK", onclick: close }))) });
     }
 
