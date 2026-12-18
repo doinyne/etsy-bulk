@@ -636,7 +636,8 @@
       if (e.key === "ArrowUp") { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length].focus(); }
     });
 
-    const showBoot = prefs.boot && !sessionStorage.getItem("leopardos-booted");
+    // the start-up screen is part of the Classic look only; the standard look opens straight away
+    const showBoot = prefs.theme === "97" && prefs.boot && !sessionStorage.getItem("leopardos-booted");
     const statePromise = LOS.refreshState();
     if (showBoot) {
       const boot = el("div", { id: "boot" },
