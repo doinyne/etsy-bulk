@@ -194,7 +194,7 @@
     orders: ["Orders", "orders", "Send orders straight to your print partner and track them."],
   };
   for (const [id, [title, ic, text]] of Object.entries(soon)) {
-    LOS.register(id, { title, icon: ic, start: true, soon: true, open: () => id === "trends" && LOS.state && LOS.state.demo ? LOS.openTrends() : LOS.WM.get(id) ? LOS.WM.get(id).restore() :
+    LOS.register(id, { title, icon: ic, start: true, soon: true, side: id === "trends" ? 3 : 4, open: () => id === "trends" && LOS.state && LOS.state.demo ? LOS.openTrends() : LOS.WM.get(id) ? LOS.WM.get(id).restore() :
       LOS.WM.open({ id, title, icon: ic, width: 400, resizable: false,
         body: el("div", {}, el("div", { class: "msg" }, iconEl(ic), el("div", {},
           el("p", { html: `<b>${LOS.h(title)}</b> is coming soon.` }), el("p", { text }))),
@@ -255,6 +255,40 @@
     support: ["Contact us", ["Email us with any question or problem. Say what you were doing and what happened, and add a screenshot if you can. Never send passwords or keys.",
       "Etsy doesn't provide support for BatchwiseLab."], () => el("p", {}, "Email: ", LOS.supportLink())],
   };
+  // ---------------------------------------------------------------- Report a Bug
+  // Anonymous: only what's typed, which program was open and phone or computer are sent (etsy_bugs.py).
+  LOS.register("bugs", { title: "Report a Bug", icon: "bug", start: true, open: openBugs });
+  function openBugs() {
+    if (LOS.WM.get("bugs")) return LOS.WM.get("bugs").restore();
+    const top = LOS.WM.top && !LOS.WM.top.modal ? LOS.WM.top.title : "";
+    const what = el("textarea", { id: "bug-what", rows: 6, maxlength: 4000, autofocus: true, style: { width: "100%" },
+      placeholder: "e.g. When I press Send, the page goes blank." });
+    const doing = el("textarea", { id: "bug-doing", rows: 4, maxlength: 4000, style: { width: "100%" },
+      placeholder: "e.g. I'd changed the price of three listings in My Shop." });
+    const send = el("button", { class: "btn default", text: "Send report", onclick: submit });
+    const page = el("div", { class: "page roomy", style: { maxWidth: "640px", display: "flex", flexDirection: "column", gap: "22px" } },
+      el("p", { style: { margin: 0 }, text: "Something not working? Tell us what happened and we'll look into it." }),
+      el("div", { class: "form" },
+        el("label", { for: "bug-what", text: "What went wrong?" }), what,
+        el("label", { for: "bug-doing", text: "What were you doing just before? (optional)" }), doing),
+      el("p", { style: { margin: 0, color: "var(--muted)" }, text: "Reports are anonymous. We don't see your name, shop, email or " +
+        "internet address. We only see what you type here, which program was open" + (top ? ` (${top})` : "") +
+        ", and whether you're on a phone or a computer. Please don't type passwords or personal details." }),
+      el("div", { class: "buttons", style: { justifyContent: "flex-start", marginTop: 0 } }, send));
+    async function submit() {
+      if (!what.value.trim()) { LOS.focus(what); return LOS.msgBox({ title: "Report a Bug", icon: "info", text: "Please say what went wrong first." }); }
+      send.disabled = true;
+      try {
+        await LOS.api("/api/bug", { what: what.value, doing: doing.value, program: top, device: LOS.isPocket() ? "phone" : "computer" });
+        page.replaceChildren(el("p", { style: { margin: 0, fontSize: "1.1em", fontWeight: 600 }, text: "Thank you. Your report has been sent." }),
+          el("p", { style: { margin: 0 }, text: "We read every one. You won't get a reply, because we don't know who sent it." }),
+          el("div", { class: "buttons", style: { justifyContent: "flex-start", marginTop: 0 } },
+            el("button", { class: "btn", text: "Close", onclick: () => LOS.WM.get("bugs").close() })));
+      } catch (e) { send.disabled = false; LOS.error(e, "Report a Bug"); }
+    }
+    return LOS.WM.open({ id: "bugs", title: "Report a Bug", icon: "bug", width: 560, height: 560, body: page });
+  }
+
   LOS.register("help", { title: "Help", icon: "help", start: true, open: openHelp });
   function openHelp(topic) {
     const existing = LOS.WM.get("help");

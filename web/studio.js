@@ -10,7 +10,7 @@
   let ai = null;          // what the server last said
   let redraw = () => {};  // the open Studio window
 
-  LOS.register("studio", { title: "Design Studio", icon: "studio", start: true, tool: true, owns: (id) => id === "studio", open: openStudio });
+  LOS.register("studio", { title: "Design Studio", icon: "studio", start: true, tool: true, side: 1, owns: (id) => id === "studio", open: openStudio });
 
   const take = (next) => { ai = next; redraw(); if (accounts) accounts(); return ai; };
   const able = (what) => (ai ? ai.providers.filter((p) => p.connected && p[what]) : []);
