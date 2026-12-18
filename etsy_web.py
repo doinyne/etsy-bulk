@@ -751,8 +751,8 @@ def login_page(message=""):
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="BatchwiseLab">
 <meta name="theme-color" content="#FFF1E5">
-<link rel="icon" href="/logo.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/logo.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="stylesheet" href="/fonts/fonts.css">
 <title>Log on to BatchwiseLab</title>
 <style>
