@@ -111,5 +111,7 @@
       [0, 6], [1, 6], [6, 6], [7, 6]], K)}</svg>`,
   };
   window.ICONS = I;
-  window.icon = (name) => I[name] || I.paper;
+  // The new look draws Lucide line icons (lineicons.js); the Classic look keeps this pixel art.
+  window.icon = (name) => document.documentElement.classList.contains("t26") && window.LINE_ICONS
+    ? LINE_ICONS[name] || LINE_ICONS.paper : I[name] || I.paper;
 })();

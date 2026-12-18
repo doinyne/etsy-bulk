@@ -82,10 +82,10 @@
   const PATTERNS = ["aurora", "leopard", "clouds"];
   LOS.WALLS = WALLS;
   LOS.version = () => (prefs.theme === "97" ? "97" : "26");
-  LOS.logoHtml = () => window.BRAND.wordmark;
+  LOS.logoHtml = () => prefs.theme === "97" ? window.BRAND.wordmark : '<span class="word">BatchwiseLab<b>.</b></span>';
   LOS.wall = () => prefs.wall !== "auto" && WALLS[prefs.wall] ? prefs.wall : prefs.theme === "97" ? "teal" : "aurora";
   const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-  LOS.isDark = () => prefs.theme !== "97" && (prefs.mode === "dark" || (prefs.mode === "auto" && darkQuery.matches));
+  LOS.isDark = () => false; // dark mode is on hold while the new look settles (prefs.mode is kept for later)
   LOS.applyPrefs = function () {
     const root = document.documentElement;
     root.classList.toggle("large", !!prefs.large);
@@ -99,7 +99,7 @@
     const banner = document.getElementById("start-banner");
     if (banner) banner.innerHTML = LOS.logoHtml();
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = LOS.isDark() ? "#14121c" : prefs.theme === "97" ? "#c0c0c0" : "#f4f1ff";
+    if (meta) meta.content = prefs.theme === "97" ? "#c0c0c0" : "#FFF1E5";
   };
   darkQuery.addEventListener("change", () => LOS.applyPrefs());
   LOS.savePrefs = function () {
@@ -199,14 +199,14 @@
     const tb = el("div", { class: "titlebar" }, o.icon ? iconEl(o.icon) : null, titleText);
     const w = { id, el: win, modal: !!o.modal, icon: o.icon, title: o.title, minimized: false, maximized: false, onClose: o.onClose };
     if (!o.modal && o.minimizable !== false)
-      tb.append(el("button", { class: "tb", title: "Minimise", "aria-label": "Minimise", html: ICONS.min, onclick: () => w.minimize() }));
+      tb.append(el("button", { class: "tb", title: "Minimise", "aria-label": "Minimise", html: icon("min"), onclick: () => w.minimize() }));
     let maxBtn = null;
     if (!o.modal && o.resizable !== false) {
-      maxBtn = el("button", { class: "tb", title: "Maximise", "aria-label": "Maximise", html: ICONS.max, onclick: () => w.toggleMax() });
+      maxBtn = el("button", { class: "tb", title: "Maximise", "aria-label": "Maximise", html: icon("max"), onclick: () => w.toggleMax() });
       tb.append(maxBtn);
     }
     if (o.closable !== false)
-      tb.append(el("button", { class: "tb close", title: "Close", "aria-label": "Close", html: ICONS.close, onclick: () => w.close() }));
+      tb.append(el("button", { class: "tb close", title: "Close", "aria-label": "Close", html: icon("close"), onclick: () => w.close() }));
     win.append(tb);
     if (o.menu) win.append(menubar(o.menu, w));
     if (o.toolbar) win.append(o.toolbar);
@@ -234,8 +234,7 @@
 
     // size and place
     const d = desktop();
-    // The Modern look's dock floats over the desktop: keep new windows clear of it.
-    const dock = !LOS.isPocket() && document.documentElement.classList.contains("t26") ? 72 : 0;
+    const dock = 0; // the new look's menu sits beside the desktop, not over it
     const dw = d.clientWidth, dh = d.clientHeight - dock;
     const width = Math.min(o.width || 520, dw - 16);
     const height = o.height ? Math.min(o.height, dh - 16) : null;
@@ -278,7 +277,7 @@
     w.toggleMax = () => {
       w.maximized = !w.maximized;
       win.classList.toggle("maximized", w.maximized);
-      if (maxBtn) maxBtn.innerHTML = w.maximized ? ICONS.restore : ICONS.max;
+      if (maxBtn) maxBtn.innerHTML = w.maximized ? icon("restore") : icon("max");
       LOS.emit("resize");
     };
     w.close = async (force) => {
@@ -508,7 +507,7 @@
     desktop().append(el("div", { class: "desk-logo", "aria-hidden": "true" },
       el("span", { html: icon("logo"), style: { display: "contents" } }),
       el("div", { class: "desk-name", html: LOS.logoHtml() }),
-      el("div", { class: "desk-hint", text: "Pick a program from the bar below, or press Start." })),
+      el("div", { class: "desk-hint", text: LOS.version() === "97" ? "Pick a program from the bar below, or press Start." : "Pick something from the menu." })),
       el("div", { class: "desk-notice", text: LOS.ETSY_NOTICE }));
   }
 
@@ -520,15 +519,15 @@
     tasks.replaceChildren();
     for (const app of pinned()) {
       const mine = [...WM.wins.values()].filter((w) => !w.modal && owns(app, w));
-      // on a phone the tab stands for all its windows; on a big screen they have their own buttons
-      const active = top && (top.id === app.id || (LOS.isPocket() && owns(app, top)));
+      // on a phone, and in the menu down the left, a program stands for all its windows; in Classic they have their own buttons
+      const active = top && (top.id === app.id || ((LOS.isPocket() || LOS.version() !== "97") && owns(app, top)));
       const badge = app.id === "review" ? st.pending_listings :
         app.id === "control" && st.configured === false && !st.demo ? "!" : null;
       tasks.append(el("button", {
         class: "btn pin" + (active ? " active" : "") + (mine.length ? " running" : ""),
         title: app.title, "aria-label": app.title + (badge ? ` (${badge})` : ""), "aria-pressed": active ? "true" : "false",
         onclick: () => {
-          if (active && !LOS.isPocket()) mine.forEach((w) => w.minimize());
+          if (active && !LOS.isPocket() && LOS.version() === "97") mine.forEach((w) => w.minimize());
           else LOS.open(app.id);
         } },
         el("span", { class: "pin-ico", html: icon(app.icon) }),
@@ -555,7 +554,7 @@
     const item = (ic, label, action, o = {}) => el("button", { role: "menuitem", class: o.active ? "active" : "",
       onclick: () => { closeMenus(); action(); } },
       iconEl(ic), el("span", { class: "sm-label" }, label, o.note ? el("small", { text: o.note }) : null),
-      o.close ? el("span", { class: "sm-x", role: "button", "aria-label": "Close " + label, html: ICONS.close,
+      o.close ? el("span", { class: "sm-x", role: "button", "aria-label": "Close " + label, html: icon("close"),
         onclick: async (e) => { e.stopPropagation(); await o.close(); fillStartMenu(); } }) : null);
     const heading = (t) => el("div", { class: "sm-head", text: t });
     const wins = [...WM.wins.values()].filter((w) => !w.modal);
@@ -602,9 +601,13 @@
   LOS.boot = async function () {
     LOS.applyPrefs();
     applyPocket();
+    // The Classic look has a Start button and a bar along the bottom. The new look has a menu down the
+    // left (the same pieces, laid out by os.css) with "More" in place of Start, and tabs on a phone.
+    const classic = LOS.version() === "97";
     const taskbar = el("div", { id: "taskbar" },
-      el("button", { id: "start-btn", class: "btn", "aria-label": "Start", "aria-haspopup": "menu", onclick: toggleStart },
-        el("span", { html: icon("logo"), style: { display: "contents" } }), el("span", { class: "label", text: "Start" })),
+      el("div", { class: "side-word", html: LOS.logoHtml() }),
+      el("button", { id: "start-btn", class: "btn", "aria-label": classic ? "Start" : "More", "aria-haspopup": "menu", onclick: toggleStart },
+        el("span", { html: icon(classic ? "logo" : "more"), style: { display: "contents" } }), el("span", { class: "label", text: classic ? "Start" : "More" })),
       el("div", { id: "tasks" }));
     const shade = el("div", { id: "start-shade", onclick: () => closeMenus() });
     document.body.append(el("div", { id: "desktop" }), shade, startMenu(), taskbar);

@@ -71,6 +71,11 @@ def test_strangers_see_the_front_page_then_the_log_on_page(hosted):
     assert etsy_web.ETSY_NOTICE.encode() in page and b'href="/privacy"' in page and b'href="/terms"' in page
     for picture in re.findall(rb'src="(/home/[a-z]+\.jpg)"', page):  # its pictures are open too
         assert v.request("GET", picture.decode(), token=False)[0] == 200
+    status, _, css = v.request("GET", "/fonts/fonts.css", token=False)  # and its fonts, kept on our own server
+    assert status == 200 and b"googleapis" not in page
+    for font in re.findall(rb'url\("(/fonts/[a-z0-9-]+\.woff2)"\)', css):
+        assert v.request("GET", font.decode(), token=False)[0] == 200
+    assert len(re.findall(rb"woff2", css)) == 6
     assert v.request("GET", "/os.js", token=False)[0] == 303
     assert v.request("GET", "/index.html", token=False)[0] == 303
     status, _, page = v.request("GET", "/login", token=False)

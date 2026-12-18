@@ -148,7 +148,7 @@ Nothing goes to Etsy until you send it from Review Changes.
 - In Safari, tap Share, then **Add to Home Screen**, to open BatchwiseLab full screen like an app.
 
 ### Changing the look
-Go to Control Panel, then Display. **Classic** is the grey 1990s look. **Modern** is a newer one, with light and dark modes.
+Go to Control Panel, then Display. **Standard** is the BatchwiseLab look, with a menu down the left. **Classic** is the grey 1990s desktop.
 
 ---
 
