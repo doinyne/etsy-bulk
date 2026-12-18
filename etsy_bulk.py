@@ -13,7 +13,7 @@ Commands:
   python etsy_bulk.py delete --go    Permanently delete them (asks you to type a confirmation)
   python etsy_bulk.py           A simple numbered menu (what the packaged app shows)
 
-See README.md for the full walkthrough.
+See docs/guide.md for the full walkthrough.
 """
 import argparse
 import base64

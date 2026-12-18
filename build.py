@@ -42,7 +42,7 @@ def main():
         info.external_attr = 0o755 << 16  # keep it runnable on Mac
         with open(exe, "rb") as f:
             z.writestr(info, f.read(), zipfile.ZIP_DEFLATED)
-        z.write(os.path.join(ROOT, "README.md"), "Guide.txt")
+        z.write(os.path.join(ROOT, "docs", "guide.md"), "Guide.txt")
     shutil.rmtree(os.path.join(ROOT, "build"), ignore_errors=True)
     print(f"\nDone: {os.path.relpath(out, ROOT)}  ({os.path.getsize(out) // 1024 // 1024} MB)")
 
