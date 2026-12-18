@@ -255,6 +255,9 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 12px 0; }
 }
 .listview th.sortable:active { box-shadow: var(--pressed); }
 .listview th .arrow { font-size: 0.8em; margin-left: 4px; }
+.listview th.sel-head { text-align: left; padding-left: 10px; }
+.sel-all { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+.sel-all input { margin: 0; }
 .listview td { padding: 4px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 29px; }
 .listview td.c, .listview th.c { padding: 4px 6px; text-overflow: clip; text-align: center; }
 .listview tr.sel td { background: var(--select); color: #fff; }

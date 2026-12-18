@@ -197,7 +197,7 @@
     w.applyPreset = (p) => setFilter(p);
 
     const COLS = [
-      { key: "sel", label: "", w: 36, c: true }, { key: "icon", label: "", w: 34, c: true },
+      { key: "sel", label: "", w: 36, c: true }, { key: "icon", label: "", w: 50, c: true },
       { key: "title", label: "Title", sort: (l) => l.title.toLowerCase() },
       { key: "section", label: "Section", w: 150, sort: (l) => l.section.toLowerCase() },
       { key: "state", label: "Status", w: 96, sort: onEtsy },
@@ -210,9 +210,13 @@
     table.querySelector("colgroup").append(...COLS.map((c) => el("col", { style: c.w ? { width: c.w + "px" } : {} })));
     function header() {
       thead.replaceChildren(el("tr", {}, ...COLS.map((c) => {
-        const th = el("th", { class: (c.sort ? "sortable" : "") + (c.c ? " c" : ""), title: c.sort ? "Sort by " + (c.label || "changes") : "" },
-          c.key === "sel" ? el("input", { type: "checkbox", "aria-label": "Select all", checked: view.rows.length && view.rows.every((l) => view.sel.has(l.listing_id)),
-            onclick: (e) => { e.stopPropagation(); e.target.checked ? selectAll() : (view.sel.clear(), paint()); } }) : c.label,
+        if (c.key === "icon") return null; // the select-all heading spans the box and picture columns, for its words
+        const th = el("th", { class: (c.sort ? "sortable" : "") + (c.c ? " c" : "") + (c.key === "sel" ? " sel-head" : ""),
+          colspan: c.key === "sel" ? "2" : null, title: c.sort ? "Sort by " + (c.label || "changes") : "" },
+          c.key === "sel" ? el("label", { class: "sel-all", onclick: (e) => e.stopPropagation() },
+            el("input", { type: "checkbox", checked: view.rows.length && view.rows.every((l) => view.sel.has(l.listing_id)),
+              onclick: (e) => { e.stopPropagation(); e.target.checked ? selectAll() : (view.sel.clear(), paint()); } }),
+            el("span", { text: "Select all" })) : c.label,
           view.sort.key === c.key ? el("span", { class: "arrow", text: view.sort.dir > 0 ? "▲" : "▼" }) : null);
         if (c.sort) th.onclick = () => { view.sort = { key: c.key, dir: view.sort.key === c.key ? -view.sort.dir : 1 }; render(); };
         return th;
