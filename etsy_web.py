@@ -747,42 +747,52 @@ def login_page(message=""):
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="BatchwiseLab">
-<meta name="theme-color" content="#008080">
+<meta name="theme-color" content="#6d3bff">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Log on to BatchwiseLab</title>
 <style>
-  html, body {{ margin: 0; height: 100%; background: #008080; font: 16px Tahoma, Verdana, "Segoe UI", sans-serif; }}
-  body {{ display: grid; place-items: center; padding: 16px; box-sizing: border-box; }}
-  form {{ width: min(360px, 100%); background: #c0c0c0; padding: 3px;
-    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #dfdfdf, inset -2px -2px #808080, inset 2px 2px #fff; }}
-  h1 {{ margin: 0; padding: 6px 8px; font-size: 16px; color: #fff; background: linear-gradient(90deg, #000080, #1084d0); }}
-  .body {{ padding: 16px 14px 14px; display: flex; flex-direction: column; gap: 10px; }}
-  p {{ margin: 0; line-height: 1.4; }}
-  .msg {{ color: #a00000; font-weight: bold; }}
-  input {{ font: inherit; font-size: 16px; padding: 6px; border: 0; background: #fff;
-    box-shadow: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a; }}
-  button {{ font: inherit; align-self: flex-end; min-width: 96px; min-height: 38px; border: 0; background: #c0c0c0;
-    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf; }}
-  button:active {{ box-shadow: inset -1px -1px #fff, inset 1px 1px #0a0a0a, inset -2px -2px #dfdfdf, inset 2px 2px #808080; }}
-  .name {{ background: #000; padding: 18px 0; display: grid; place-items: center;
-    box-shadow: inset -1px -1px #fff, inset 1px 1px #808080; }}
+  :root {{ --ink: #1b1340; --text: #3d3a52; --muted: #6b6880; --card: #fff; --line: #e4def5; --brand: #6d3bff; --link: #5a2be0;
+    --bad: #b3261e; --glow-a: #efe8ff; --glow-b: #fff1d6; --page: #f6f3ff; }}
+  @media (prefers-color-scheme: dark) {{
+    :root {{ --ink: #f3f0ff; --text: #cfcbe3; --muted: #a29fba; --card: #1c1830; --line: #3a3358; --brand: #8f68ff; --link: #b9a3ff;
+      --bad: #ff8a80; --glow-a: #2a2152; --glow-b: #3a2a14; --page: #14111f; }}
+  }}
+  * {{ box-sizing: border-box; }}
+  html, body {{ margin: 0; min-height: 100%; }}
+  body {{ display: grid; place-items: center; gap: 22px; align-content: center; min-height: 100vh; padding: 24px 20px;
+    color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 15% 10%, var(--glow-b), transparent 50%), radial-gradient(circle at 85% 90%, var(--glow-a), transparent 55%), var(--page); }}
+  form {{ width: min(400px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 22px;
+    padding: 36px 32px 30px; display: flex; flex-direction: column; gap: 18px; box-shadow: 0 18px 50px rgba(40, 20, 110, 0.14); }}
+  .brand {{ display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; color: var(--ink); text-decoration: none; }}
+  h1 {{ margin: 8px 0 0; font-size: 26px; line-height: 1.2; color: var(--ink); }}
+  p {{ margin: 0; }}
+  .msg {{ color: var(--bad); font-weight: 600; }}
+  input {{ font: inherit; font-size: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); }}
+  input:focus {{ outline: 3px solid var(--brand); outline-offset: 1px; border-color: var(--brand); }}
+  button {{ font: inherit; font-weight: 650; min-height: 48px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; cursor: pointer; }}
+  button:hover {{ filter: brightness(1.08); }}
+  button:focus-visible, a:focus-visible {{ outline: 3px solid var(--brand); outline-offset: 3px; }}
   .user {{ position: absolute; left: -9999px; }}
-  .foot {{ font-size: 14px; }}
-  .foot a {{ color: #0000b0; display: inline-block; padding: 8px 0; }}
+  a {{ color: var(--link); }}
+  .foot {{ width: min(400px, 100%); font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: 10px; text-align: center; }}
+  .foot .links {{ display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 22px; }}
+  .foot a {{ display: inline-block; padding: 4px 0; }}
+  @media (max-width: 420px) {{ form {{ padding: 28px 22px 24px; border-radius: 18px; }} }}
 </style></head>
 <body><form method="post" action="/login">
-  <h1>Log on to BatchwiseLab</h1>
-  <div class="body">
-    <div class="name"><img src="/wordmark.svg" alt="" width="264" height="28"></div>
-    <p>Type your password to use BatchwiseLab.</p>{note}
-    <input class="user" name="username" value="leopardos" autocomplete="username" tabindex="-1" aria-hidden="true">
-    <input type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required autofocus>
-    <button type="submit">OK</button>
-    <p class="foot"><a href="/terms">Terms of use</a> &nbsp; <a href="/privacy">Privacy policy</a></p>
-    <p class="foot">{ETSY_NOTICE}</p>
-  </div>
-</form></body></html>""".encode()
+  <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30"> BatchwiseLab</a>
+  <h1>Log on</h1>
+  <p>Type your password to use BatchwiseLab.</p>{note}
+  <input class="user" name="username" value="leopardos" autocomplete="username" tabindex="-1" aria-hidden="true">
+  <input type="password" name="password" autocomplete="current-password" aria-label="Password" placeholder="Password" required autofocus>
+  <button type="submit">Log on</button>
+</form>
+<div class="foot">
+  <div class="links"><a href="/">Back to the front page</a> <a href="/terms">Terms of use</a> <a href="/privacy">Privacy policy</a></div>
+  <p>{ETSY_NOTICE}</p>
+</div></body></html>""".encode()
 
 
 def make_handler(app, port_holder):
@@ -911,7 +921,9 @@ def make_handler(app, port_holder):
             path = unquote(urlparse(self.path).path)
             if path in PUBLIC_FILES:  # open to everyone, logged on or not
                 return self._static(PUBLIC_FILES[path])
-            if app.password and path == "/login":
+            if path == "/login":  # from the front page's buttons
+                if not app.password or self._signed_in():
+                    return self._redirect("/")  # nothing to log on to, or already logged on
                 return self._send(200, login_page(), "text/html; charset=utf-8")
             if not self._signed_in():
                 if path.startswith("/api/"):

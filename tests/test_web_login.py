@@ -247,7 +247,16 @@ def test_a_public_address_needs_a_password(shop):
 def test_without_a_password_nothing_changes(web):
     # on your own computer there's no log-on page and the state says so
     assert web.get("/api/state")["hosted"] is False
-    assert web.call("GET", "/login", token=False)[0] == 404
+    status, page = web.call("GET", "/login", token=False)  # the front page's Log on button just opens the app
+    assert status == 200 and web.token.encode() in page
+
+
+def test_the_log_on_page_skips_itself_once_logged_on(hosted):
+    _, visitor = hosted
+    v = visitor()
+    v.log_in()
+    status, headers, _ = v.request("GET", "/login", token=False)
+    assert status == 303 and headers["Location"] == "/"
 
 
 def test_the_terms_are_public_and_accepted_once_for_each_log_on(hosted, monkeypatch):
