@@ -18,7 +18,7 @@ Long term, this is the first piece of a possible "one-stop shop" app for Etsy se
 
 ## Packaging
 - Running with no command (`python etsy_bulk.py`, or double-clicking the packaged app) shows a numbered menu for the non-technical owner. It asks for the Etsy keys on first run and always previews before sending. User-facing hints come from `hint()`, so they read right in both the menu and the CLI.
-- `python build.py` runs the tests, then PyInstaller `--onefile`, and zips the app with README.md as Guide.txt into `dist/`. It builds for the current OS only. `.github/workflows/build.yml` builds the Windows and Mac versions. The app is unsigned, so the README explains the Windows SmartScreen and Mac Gatekeeper warnings.
+- `python build.py` runs the tests, then PyInstaller `--onefile`, and zips the app with docs/guide.md as Guide.txt into `dist/`. It builds for the current OS only. `.github/workflows/build.yml` builds the Windows and Mac versions. The app is unsigned, so the guide explains the Windows SmartScreen and Mac Gatekeeper warnings.
 - The packaged app keeps its files in `~/Documents/Etsy Bulk Tool` (`app_home()`); the script keeps them next to itself.
 
 ## Design rules (keep these)
