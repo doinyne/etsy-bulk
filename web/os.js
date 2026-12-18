@@ -208,6 +208,16 @@
     if (o.closable !== false)
       tb.append(el("button", { class: "tb close", title: "Close", "aria-label": "Close", html: icon("close"), onclick: () => w.close() }));
     win.append(tb);
+    // On a phone there are no title bars, so every page except the tabs' own gets a bar with Back
+    // (it closes the page, showing the one underneath) and the page's name.
+    if (!o.modal && !Object.values(LOS.apps).some((a) => a.pin && a.id === id)) {
+      win.classList.add("sub");
+      win.append(el("div", { class: "backbar" },
+        el("button", { class: "back-btn", "aria-label": "Back", onclick: () => w.close() },
+          LOS.version() === "97" ? el("span", { text: "\u2039" }) : el("span", { html: icon("back"), style: { display: "contents" } }),
+          el("span", { text: "Back" })),
+        el("span", { class: "backbar-title", text: o.title })));
+    }
     if (o.menu) win.append(menubar(o.menu, w));
     if (o.toolbar) win.append(o.toolbar);
     const body = el("div", { class: "body " + (o.bodyClass || "") });
@@ -261,7 +271,7 @@
     tb.addEventListener("dblclick", (e) => { if (!e.target.closest(".tb") && maxBtn && !LOS.isPocket()) w.toggleMax(); });
     win.addEventListener("pointerdown", () => w.focus(), true);
 
-    w.setTitle = (t) => { w.title = t; titleText.textContent = t; renderTasks(); };
+    w.setTitle = (t) => { w.title = t; titleText.textContent = t; const bt = win.querySelector(".backbar-title"); if (bt) bt.textContent = t; renderTasks(); };
     w.focus = () => {
       if (WM.top && WM.top !== w && WM.top.modal && !w.modal) return;
       if (!win.contains(document.activeElement)) hideKeyboard();
