@@ -52,5 +52,5 @@ Long term, this is the first piece of a possible "one-stop shop" app for Etsy se
 - Bulk find and replace across titles, descriptions and tags from the command line, e.g. `replace --field tags --find X --with Y`.
 - Set listings live from the CLI, e.g. `publish <ids>`, with a fee warning.
 - Upload digital download files in `create`.
-- Trends (`web/trends.js`): the screen exists with made-up numbers, in demo mode only (elsewhere it says "coming soon"). It shows what people search for, never other Etsy shops' sales: Etsy's terms ban that without written permission (so no EverBee either). It needs a real source: Pinterest's trends API or the Google Trends API, both by application. Feed it by replacing `examples()`.
+- Trends (`web/trends.js`): the screen exists with made-up numbers, in demo mode only (elsewhere it says "coming soon"). It shows what people search for, never other Etsy shops' sales: Etsy's terms ban that without written permission (so no EverBee either). It needs a real source: Pinterest's trends API or the Google Trends API, both by application. Feed it by replacing `examples()` with two years of weekly numbers per search (the 3M to 24M buttons read from them).
 - Design Studio: enlarge for print, and a one-click OpenRouter log-in (OAuth PKCE).
