@@ -100,7 +100,7 @@
       sort: { key: "title", dir: 1 }, sel: new Set(), cursor: -1, anchor: -1, rows: [] };
     Object.assign(view, preset || {});
 
-    const search = el("input", { type: "search", placeholder: "Find in titles, tags, SKUs...", style: { width: "190px" },
+    const search = el("input", { type: "search", placeholder: "Find in titles, tags, SKUs...", style: { width: "230px" },
       oninput: () => { view.q = search.value.trim().toLowerCase(); render(); } });
     const statusSel = el("select", { onchange: () => { view.status = statusSel.value; render(); } },
       el("option", { value: "", text: "All statuses" }),
