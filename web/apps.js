@@ -158,7 +158,11 @@
       onclick: () => { p.wall = k; LOS.savePrefs(); markWall(); } },
       el("div", { style: { background: looks[k] || v } }))));
     markWall();
-    // Look: the standard one (still "26" in saved preferences) or the classic 97 one. Dark mode is on hold.
+    // Look: the standard one (still "26" in saved preferences) or the classic 97 one.
+    // Colours (standard look only): light, dark, or whatever the device is set to.
+    const modeRadio = (value, label) => el("label", { class: "row", style: { gap: "4px", marginBottom: "4px" } },
+      el("input", { type: "radio", name: "los-mode", value, checked: (p.modeChosen ? p.mode : "light") === value,
+        onchange: () => { p.mode = value; p.modeChosen = true; LOS.savePrefs(); } }), label);
     const themeRadio = (value, label) => el("label", { class: "row", style: { gap: "4px", marginBottom: "4px" } },
       el("input", { type: "radio", name: "los-theme", value, checked: LOS.version() === value,
         onchange: () => { p.theme = value; p.themeChosen = true; LOS.savePrefs(); location.reload(); } }), label); // every icon and the menu change
@@ -169,6 +173,10 @@
         el("fieldset", {}, el("legend", { text: "Look" }),
           themeRadio("26", "Standard: the BatchwiseLab look"),
           themeRadio("97", "Classic: the grey 1990s desktop")),
+        LOS.version() === "26" ? el("fieldset", {}, el("legend", { text: "Colours" }),
+          modeRadio("light", "Light"),
+          modeRadio("dark", "Dark"),
+          modeRadio("auto", "Match my device")) : null,
         // the desktop's wallpaper only shows in the Classic look
         LOS.version() === "97" ? el("fieldset", {}, el("legend", { text: "Wallpaper" }), sw) : null,
         el("fieldset", {}, el("legend", { text: "Comfort" }),

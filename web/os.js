@@ -85,7 +85,10 @@
   LOS.logoHtml = () => prefs.theme === "97" ? window.BRAND.wordmark : '<span class="word">BatchwiseLab</span>';
   LOS.wall = () => prefs.wall !== "auto" && WALLS[prefs.wall] ? prefs.wall : prefs.theme === "97" ? "teal" : "aurora";
   const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-  LOS.isDark = () => false; // dark mode is on hold while the new look settles (prefs.mode is kept for later)
+  // Dark only comes with the standard look. Older saved preferences all say "auto", so the device is only
+  // followed once someone picks that in Control Panel (modeChosen); until then it's light.
+  LOS.isDark = () => prefs.theme !== "97" && prefs.modeChosen &&
+    (prefs.mode === "dark" || (prefs.mode === "auto" && darkQuery.matches));
   LOS.applyPrefs = function () {
     const root = document.documentElement;
     root.classList.toggle("large", !!prefs.large);
@@ -99,7 +102,7 @@
     const banner = document.getElementById("start-banner");
     if (banner) banner.innerHTML = LOS.logoHtml();
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = prefs.theme === "97" ? "#c0c0c0" : "#FFF1E5";
+    if (meta) meta.content = prefs.theme === "97" ? "#c0c0c0" : LOS.isDark() ? "#1E1B19" : "#FFF1E5";
   };
   darkQuery.addEventListener("change", () => LOS.applyPrefs());
   LOS.savePrefs = function () {

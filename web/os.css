@@ -1271,3 +1271,33 @@ html.t26.pocket .window.sub > .backbar { background: var(--paper); }
 html.t26 .back-btn { color: var(--ink); font-weight: 600; }
 html.t26 .back-btn:focus-visible { outline: 2px solid var(--green); }
 html.t26 .backbar-title { font-family: "Crimson Text", Georgia, serif; font-weight: 600; font-size: 19px; color: var(--ink); }
+
+/* Dark: the same look at night. Warm near-black paper, paper-coloured ink. Forest green stays as the fill
+   for buttons and picked rows; cream takes over wherever green was a text colour, since green text can't be read on dark. */
+html.t26.dark {
+  color-scheme: dark;
+  --paper: #1E1B19; --ink: #F2E6DA; --ink-2: #C4B8AC; --ink-3: #9C928A;
+  --field: #262220; --btn-hover: rgba(242, 230, 218, 0.08); --hover: rgba(242, 230, 218, 0.06);
+  --line: #3D3733; --line-strong: #6B625B;
+  --sel-soft: rgba(235, 207, 173, 0.16); --link: var(--cream);
+  --note: #2A2522; --note-warn: #3A2E1E; --note-bad: #3D2220;
+  --old: #F0897F; --new: #7FCB97;
+  --win-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--line-strong);
+  --chart: var(--cream);
+}
+html.t26.dark a, html.t26.dark .word b, html.t26.dark .wizard .art { color: var(--cream); }
+html.t26.dark input[type=checkbox], html.t26.dark input[type=radio] { accent-color: var(--cream); }
+html.t26.dark .btn.default:not(:disabled) { color: var(--cream); border-color: var(--green); }
+html.t26.dark .dropzone.over { border-color: var(--cream); }
+html.t26.dark:not(.pocket) #taskbar { background: #262220; }
+html.t26.dark .modal-shade, html.t26.dark.pocket #start-shade.open { background: rgba(0, 0, 0, 0.55); }
+html.t26.dark input:focus, html.t26.dark textarea:focus, html.t26.dark select:focus { outline-color: rgba(235, 207, 173, 0.35); }
+html.t26.dark .note.bad { color: #F6C3BC; }
+html.t26.dark ::-webkit-scrollbar-thumb { background: rgba(242, 230, 218, 0.22); }
+html.t26.dark ::-webkit-scrollbar-thumb:hover { background-color: rgba(242, 230, 218, 0.4); }
+html.t26.dark ::selection { background: rgba(235, 207, 173, 0.35); }
+html.t26.dark .chip.trend-popular { background: #4A3418; color: #F5C98B; }
+html.t26.dark .chip.trend-growing { background: #173A24; color: #9BDDB0; }
+html.t26.dark .chip.trend-fading { background: #34302D; color: #C4B8AC; }
+html.t26.dark select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F2E6DA' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+html.t26.dark .tabs button.on { box-shadow: inset 0 -3px 0 var(--cream); }
