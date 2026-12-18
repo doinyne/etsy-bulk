@@ -255,7 +255,7 @@ hr { border: 0; height: 2px; box-shadow: var(--groove); margin: 12px 0; }
 }
 .listview th.sortable:active { box-shadow: var(--pressed); }
 .listview th .arrow { font-size: 0.8em; margin-left: 4px; }
-.listview th.sel-head { text-align: left; padding-left: 10px; }
+.listview th.sel-head { text-align: left; padding-left: 21px; }
 .sel-all { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
 .sel-all input { margin: 0; }
 .listview td { padding: 4px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 29px; }
@@ -1252,3 +1252,6 @@ html.t26:not(.pocket) #taskbar .side-word .word { font-weight: 600; font-size: 2
 html.t26:not(.pocket) #tasks .btn, html.t26:not(.pocket) #start-btn { font-size: 18px; font-weight: 400; }
 html.t26:not(.pocket) #tasks .btn.active { font-weight: 600; }
 html.t26:not(.pocket) #tasks .task { font-size: 16px; }
+html.t26 .listview th.sel-head { padding-left: 21px; }
+/* My Shop: the tick boxes sit well in from the edge, the heading's in line with the rows' */
+html.t26:not(.pocket) .shoplist tbody td:first-child { text-align: left; padding-left: 21px; padding-right: 0; }

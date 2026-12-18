@@ -197,7 +197,7 @@
     w.applyPreset = (p) => setFilter(p);
 
     const COLS = [
-      { key: "sel", label: "", w: 36, c: true }, { key: "icon", label: "", w: 50, c: true },
+      { key: "sel", label: "", w: 56, c: true }, { key: "icon", label: "", w: 44, c: true },
       { key: "title", label: "Title", sort: (l) => l.title.toLowerCase() },
       { key: "section", label: "Section", w: 150, sort: (l) => l.section.toLowerCase() },
       { key: "state", label: "Status", w: 96, sort: onEtsy },
