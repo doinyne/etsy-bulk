@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6d3bff">
+<meta name="description" content="BatchwiseLab helps Etsy sellers change hundreds of listings at once, add new ones in minutes and make artwork with their own AI account.">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>BatchwiseLab: look after your Etsy shop in batches</title>
+<style>
+  :root {
+    --ink: #1b1340; --text: #3d3a52; --muted: #6b6880; --page: #ffffff; --soft: #f6f3ff; --line: #e4def5;
+    --brand: #6d3bff; --brand-ink: #ffffff; --brand-text: #5a2be0; --amber: #ffb627; --glow-a: #efe8ff; --glow-b: #fff1d6;
+    --chip: #f1ecff; --chip-text: #4a23b8; --shadow: 0 18px 50px rgba(40, 20, 110, 0.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #f3f0ff; --text: #cfcbe3; --muted: #a29fba; --page: #14111f; --soft: #1c1830; --line: #322c4d;
+      --brand: #8f68ff; --brand-ink: #ffffff; --brand-text: #b9a3ff; --glow-a: #2a2152; --glow-b: #3a2a14;
+      --chip: #2a2348; --chip-text: #d3c6ff; --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  a { color: var(--brand-text); }
+  a:focus-visible, .btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+  img { max-width: 100%; height: auto; display: block; }
+  h1, h2, h3 { color: var(--ink); line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
+  p { margin: 0; }
+  .wrap { width: min(1160px, 100% - 48px); margin: 0 auto; }
+
+  /* top */
+  header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 28px; min-height: 68px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; color: var(--ink); text-decoration: none; }
+  nav { display: flex; align-items: center; gap: 26px; margin-left: auto; }
+  nav a { color: var(--text); text-decoration: none; }
+  nav a:hover { color: var(--brand-text); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 22px; border-radius: 999px;
+    font: inherit; font-weight: 650; text-decoration: none; white-space: nowrap; border: 2px solid transparent; }
+  .btn.main { background: var(--brand); color: var(--brand-ink); }
+  .btn.main:hover { filter: brightness(1.08); }
+  .btn.plain { border-color: var(--line); color: var(--ink); background: var(--page); }
+  .btn.plain:hover { border-color: var(--brand); }
+  header .btn { min-height: 40px; padding: 0 18px; }
+
+  /* opening */
+  .hero { padding: 84px 0 40px; text-align: center; }
+  .eyebrow { display: inline-flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brand-text); }
+  .hero h1 { font-size: clamp(38px, 6vw, 66px); max-width: 15ch; margin: 22px auto 24px; }
+  .hero .lead { font-size: clamp(18px, 2vw, 21px); max-width: 40em; margin: 0 auto; }
+  .actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin-top: 36px; }
+  .early { margin-top: 22px; font-size: 15px; color: var(--muted); }
+  .stage { position: relative; margin: 64px auto 0; padding: clamp(18px, 4vw, 48px); border-radius: 32px;
+    background: radial-gradient(circle at 15% 10%, var(--glow-b), transparent 55%), radial-gradient(circle at 85% 90%, var(--glow-a), transparent 60%), var(--soft); }
+  .stage .shot { border-radius: 14px; box-shadow: var(--shadow); }
+  .stage .float { position: absolute; width: 38%; right: -2%; bottom: -8%; }
+
+  /* the three everyday things */
+  .basics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; padding: 120px 0 40px; }
+  .basics h3 { font-size: 21px; margin-bottom: 12px; }
+  .basics .mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 20px; background: var(--chip); color: var(--chip-text); font-weight: 700; }
+
+  /* numbered features */
+  .feature { display: grid; grid-template-columns: 1.15fr 1fr; gap: clamp(36px, 6vw, 88px); align-items: center; padding: 110px 0; }
+  .feature + .feature { border-top: 1px solid var(--line); }
+  .feature.flip .art { order: 2; }
+  .feature .art { padding: clamp(16px, 3vw, 36px); border-radius: 28px; background: radial-gradient(circle at 20% 0%, var(--glow-b), transparent 60%), var(--soft); }
+  .feature.flip .art { background: radial-gradient(circle at 80% 100%, var(--glow-a), transparent 60%), var(--soft); }
+  .feature .art img { border-radius: 12px; box-shadow: var(--shadow); }
+  .num { font-size: 14px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .num b { color: var(--brand-text); margin-right: 10px; }
+  .soon { display: inline-block; margin-left: 10px; padding: 2px 10px; border-radius: 999px; background: var(--amber); color: #3a2208; letter-spacing: 0.04em; }
+  .feature h2 { font-size: clamp(30px, 3.6vw, 42px); margin: 18px 0 22px; }
+  .feature p + p { margin-top: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 28px 0 0; padding: 0; list-style: none; }
+  .chips li { padding: 7px 14px; border-radius: 999px; background: var(--chip); color: var(--chip-text); font-size: 15px; font-weight: 600; }
+  .chips li::before { content: "✓"; margin-right: 8px; }
+
+  /* fair play */
+  .fair { padding: 100px 0; background: var(--soft); }
+  .fair h2 { font-size: clamp(30px, 3.6vw, 42px); text-align: center; margin-bottom: 18px; }
+  .fair .lead { text-align: center; max-width: 36em; margin: 0 auto 64px; }
+  .fair .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; }
+  .fair h3 { font-size: 20px; margin-bottom: 10px; }
+
+  /* ask */
+  .ask { padding: 120px 0; text-align: center; }
+  .ask h2 { font-size: clamp(32px, 4vw, 48px); margin-bottom: 20px; }
+  .ask p { max-width: 34em; margin: 0 auto; }
+  .ask .small { margin-top: 26px; font-size: 15px; color: var(--muted); }
+
+  footer { border-top: 1px solid var(--line); padding: 44px 0 56px; font-size: 15px; color: var(--muted); }
+  footer .wrap { display: flex; flex-direction: column; gap: 16px; }
+  footer .links { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; }
+  footer .links .brand { font-size: 16px; margin-right: auto; }
+
+  @media (max-width: 900px) {
+    .basics, .fair .grid { grid-template-columns: 1fr; gap: 40px; }
+    .feature { grid-template-columns: 1fr; padding: 80px 0; }
+    .feature.flip .art { order: 0; }
+    .stage .float { position: static; width: 70%; margin: -12% 0 0 auto; }
+  }
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    .wrap { width: calc(100% - 40px); }
+    nav .hide-small { display: none; }
+    nav { gap: 18px; }
+    .hero { padding: 56px 0 24px; }
+    .hero h1 { margin: 18px auto 20px; }
+    .actions .btn { width: 100%; }
+    .stage { margin-top: 44px; border-radius: 22px; }
+    .stage .float { width: 86%; }
+    .basics { padding-top: 80px; }
+    .feature { padding: 64px 0; gap: 32px; }
+    .fair, .ask { padding: 72px 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30"> BatchwiseLab</a>
+    <nav aria-label="Main">
+      <a class="hide-small" href="#features">Features</a>
+      <a class="hide-small" href="#fair">How it keeps you safe</a>
+      <a class="btn main" href="/login">Log on</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <span class="eyebrow">For Etsy sellers · Early access</span>
+      <h1>Look after your whole shop in batches</h1>
+      <p class="lead">Change hundreds of listings at once, add new ones in minutes, and make fresh artwork with your own AI account. You check every change before anything goes to Etsy.</p>
+      <div class="actions">
+        <a class="btn main" href="/login">Log on</a>
+        <a class="btn plain" href="#features">See what it does</a>
+      </div>
+      <p class="early">We're testing it with a small number of shops before it opens to more sellers.</p>
+      <div class="stage">
+        <img class="shot" src="/home/shop.jpg" width="2120" height="1320" alt="The My Shop window, listing every print in a shop with its section, status, price, sizes, stock and tags.">
+        <img class="shot float" src="/home/studio.jpg" width="1800" height="1300" alt="Design Studio, set to make a dark version of one of the seller's own pictures.">
+      </div>
+    </div>
+  </section>
+
+  <section class="basics wrap" aria-label="The everyday things">
+    <div>
+      <div class="mark" aria-hidden="true">✎</div>
+      <h3>Edit in bulk</h3>
+      <p>Change prices, stock, tags, titles, descriptions and sections on as many listings as you like, or work in a spreadsheet if you prefer.</p>
+    </div>
+    <div>
+      <div class="mark" aria-hidden="true">✓</div>
+      <h3>Check before you send</h3>
+      <p>Every change waits in Review Changes until you send it. Anything changed on Etsy since you last looked is never overwritten.</p>
+    </div>
+    <div>
+      <div class="mark" aria-hidden="true">▦</div>
+      <h3>Keep your artwork together</h3>
+      <p>Your Library keeps print files, designs, fonts and words exactly as you added them, ready to use in new listings.</p>
+    </div>
+  </section>
+
+  <div id="features" class="wrap">
+    <section class="feature">
+      <div class="art"><img src="/home/listing.jpg" width="1800" height="1280" alt="Add Listings, asking whether to start from scratch or copy one of the shop's listings." loading="lazy"></div>
+      <div>
+        <p class="num"><b>01</b>Add listings</p>
+        <h2>New listings in minutes, not evenings</h2>
+        <p>Copy the sizes, prices and delivery of a listing you already have, or start from scratch. Pick photos from your Library and BatchwiseLab makes listing-sized copies, so your print file never goes on Etsy.</p>
+        <p>New listings are saved as drafts, so you can check each one before it goes live.</p>
+        <ul class="chips"><li>Copy a listing</li><li>Start from scratch</li><li>Saved as drafts</li></ul>
+      </div>
+    </section>
+
+    <section class="feature flip">
+      <div class="art"><img src="/home/studio.jpg" width="1800" height="1300" alt="Design Studio with a picture from the Library and buttons for More like this, New lettering, Dark version, New colours and Simpler." loading="lazy"></div>
+      <div>
+        <p class="num"><b>02</b>AI Actions</p>
+        <h2>Give your designs a fresh spin</h2>
+        <p>Choose one of your own pictures and press <b>More like this</b>, <b>New lettering</b>, <b>Dark version</b> or <b>New colours</b>, or describe the change in your own words.</p>
+        <p>Design Studio uses your own account with OpenAI, Google Gemini or OpenRouter, so you pay them directly for what you make. It writes sayings, poems and descriptions too. Save what you like to your Library.</p>
+        <ul class="chips"><li>Your own AI account</li><li>Ready-made actions</li><li>Pictures and words</li></ul>
+      </div>
+    </section>
+
+    <section class="feature">
+      <div class="art"><img src="/home/trends.jpg" width="2120" height="1440" alt="Trends, showing that searches for cherry print have grown 91% over 12 months, using example numbers." loading="lazy"></div>
+      <div>
+        <p class="num"><b>03</b>Trends <span class="soon">Coming soon</span></p>
+        <h2>Catch a search on its way up</h2>
+        <p>See how searches for ideas like “cherry print” or “woodblock print” have grown over 3, 6, 12 or 24 months, and which month is busiest. Then start a listing or a picture from it in one click.</p>
+        <p>Trends shows what shoppers search for, never other sellers' sales. The screen above uses example numbers while we arrange a source of real ones.</p>
+        <ul class="chips"><li>3 to 24 months</li><li>Busiest month</li><li>Rising and fading</li></ul>
+      </div>
+    </section>
+  </div>
+
+  <section id="fair" class="fair">
+    <div class="wrap">
+      <h2>Built to play fair</h2>
+      <p class="lead">Your shop is your living, so BatchwiseLab is careful with it, and with Etsy's rules.</p>
+      <div class="grid">
+        <div>
+          <h3>You stay in charge</h3>
+          <p>Nothing goes to Etsy until you press Send, and new listings are drafts until you publish them.</p>
+        </div>
+        <div>
+          <h3>Your keys stay yours</h3>
+          <p>AI keys are kept on your own computer and only ever sent to the AI you chose.</p>
+        </div>
+        <div>
+          <h3>Only your own shop</h3>
+          <p>BatchwiseLab works with your shop alone. It doesn't collect other sellers' listings or sales.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ask">
+    <div class="wrap">
+      <h2>Want to try it?</h2>
+      <p>BatchwiseLab is in early testing. If you sell prints or digital downloads on Etsy and would like to try it, get in touch.</p>
+      <div class="actions">
+        <a class="btn main" href="mailto:deanalexanderlewis@gmail.com?subject=Trying%20BatchwiseLab">Email us</a>
+        <a class="btn plain" href="/login">I have a password</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="24" height="24"> BatchwiseLab</a>
+      <a href="/terms">Terms of use</a>
+      <a href="/privacy">Privacy policy</a>
+      <a href="mailto:deanalexanderlewis@gmail.com?subject=BatchwiseLab%20support">Support</a>
+    </div>
+    <p>The term 'Etsy' is a trademark of Etsy, Inc. This Application uses Etsy's API, but is not endorsed or certified by Etsy.</p>
+    <p>© 2026 BatchwiseLab</p>
+  </div>
+</footer>
+</body>
+</html>

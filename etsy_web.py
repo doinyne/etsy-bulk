@@ -50,7 +50,8 @@ PHOTO_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
 SESSION_COOKIE = "leopardos_session"  # the old name: changing it would log everyone off
 # The only files anyone can see without logging on.
 PUBLIC_FILES = {"/privacy": "/privacy.html", "/terms": "/terms.html", "/logo.svg": "/logo.svg", "/wordmark.svg": "/wordmark.svg",
-                "/apple-touch-icon.png": "/apple-touch-icon.png"}
+                "/apple-touch-icon.png": "/apple-touch-icon.png", "/home": "/home.html",
+                **{f"/home/{n}.jpg": f"/home/{n}.jpg" for n in ("shop", "listing", "studio", "trends")}}
 # Change this with the date in web/terms.html when the terms change in a way that matters: everyone is asked again.
 TERMS_VERSION = "2026-12-17"
 ETSY_NOTICE = ("The term 'Etsy' is a trademark of Etsy, Inc. This Application uses Etsy's API, "
@@ -915,6 +916,8 @@ def make_handler(app, port_holder):
             if not self._signed_in():
                 if path.startswith("/api/"):
                     return self._send(401, {"error": "Please log on again."})
+                if path == "/":  # visitors to the website see what it is first
+                    return self._static("/home.html")
                 return self._redirect("/login")
             if path.startswith("/api/"):
                 if not self._api_ok():
