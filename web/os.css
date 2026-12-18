@@ -1242,6 +1242,10 @@ html.t26 hr { background: transparent; margin: 8px 0; }
 html.t26 .part + .part { border-top: 0; padding-top: 28px; }
 /* one size of button: the big Send button matches the others beside it */
 html.t26 .btn.big { font-size: 1em; font-weight: 600; padding: 6px 18px; min-height: 36px; }
-/* page and pop-up headings in the same font as the menu */
-html.t26 .titlebar .title { font-family: Montserrat, ui-sans-serif, system-ui, sans-serif; font-weight: 600; font-size: 24px; letter-spacing: -0.01em; }
-html.t26 .dialog > .titlebar .title { font-size: 18px; }
+/* the menu down the left in the headings' font, Crimson Text */
+html.t26:not(.pocket) #taskbar .side-word, html.t26:not(.pocket) #tasks .btn, html.t26:not(.pocket) #start-btn {
+  font-family: "Crimson Text", Georgia, serif; letter-spacing: 0; }
+html.t26:not(.pocket) #taskbar .side-word .word { font-weight: 600; font-size: 26px; letter-spacing: -0.01em; }
+html.t26:not(.pocket) #tasks .btn, html.t26:not(.pocket) #start-btn { font-size: 18px; font-weight: 400; }
+html.t26:not(.pocket) #tasks .btn.active { font-weight: 600; }
+html.t26:not(.pocket) #tasks .task { font-size: 16px; }
