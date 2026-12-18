@@ -69,10 +69,12 @@
 
   // ---------------------------------------------------------------- preferences
   const saved = JSON.parse(localStorage.getItem("leopardos-prefs") || "{}");
-  // theme: "97" (classic, the default) or "26" (modern). mode: "auto" (follow the device), "light" or "dark".
+  // theme: "26" (modern, the default) or "97" (classic). mode: "auto" (follow the device), "light" or "dark".
   // wall: "auto" means the theme's own wallpaper.
+  // Classic used to be the default and was saved for everyone, so only a look picked in Control Panel (themeChosen) is kept.
+  if (!saved.themeChosen) delete saved.theme;
   const prefs = (LOS.prefs = Object.assign(
-    { theme: "97", mode: "auto", wall: "auto", large: false, boot: true, sound: true }, saved));
+    { theme: "26", mode: "auto", wall: "auto", large: false, boot: true, sound: true }, saved));
   const WALLS = {
     aurora: "aurora", teal: "#008080", navy: "#000060", plum: "#5b1a7a", olive: "#6b6b24", slate: "#3a4a5a",
     leopard: "leopard", clouds: "clouds",

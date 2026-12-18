@@ -161,7 +161,7 @@
     // Look: the modern 26 theme or the classic 97 one; light or dark (26 only).
     const themeRadio = (value, label) => el("label", { class: "row", style: { gap: "4px", marginBottom: "4px" } },
       el("input", { type: "radio", name: "los-theme", value, checked: LOS.version() === value,
-        onchange: () => { p.theme = value; LOS.savePrefs(); mode.disabled = value === "97"; markWall(); } }), label);
+        onchange: () => { p.theme = value; p.themeChosen = true; LOS.savePrefs(); mode.disabled = value === "97"; markWall(); } }), label);
     const mode = el("select", { disabled: LOS.version() === "97", onchange: () => { p.mode = mode.value; LOS.savePrefs(); } },
       el("option", { value: "auto", text: "Match my device" }), el("option", { value: "light", text: "Light" }),
       el("option", { value: "dark", text: "Dark" }));
