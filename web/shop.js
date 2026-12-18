@@ -238,8 +238,9 @@
     }
 
     function rowHtml(l, i) {
-      const flags = (l.problems.length ? `<span class="flag-problem" title="${h(l.problems.join("; "))}">⚠</span>` : "") +
-        (l.changed ? `<span class="flag-changed" title="Has unsent changes">✎</span>` : "");
+      const glyph = (name, ch) => (LOS.version() === "97" ? ch : icon(name)); // pixel-era symbols, or line icons
+      const flags = (l.problems.length ? `<span class="flag-problem" title="${h(l.problems.join("; "))}">${glyph("warn", "⚠")}</span>` : "") +
+        (l.changed ? `<span class="flag-changed" title="Has unsent changes">${glyph("edited", "✎")}</span>` : "");
       const tagsWarn = l.tags.length > TAGS_MAX ? ' style="color:#c00000;font-weight:bold"' : "";
       return `<tr data-i="${i}" data-id="${h(l.listing_id)}" class="${view.sel.has(l.listing_id) ? "sel" : ""}">` +
         `<td class="c"><input type="checkbox" tabindex="-1" aria-label="Select" ${view.sel.has(l.listing_id) ? "checked" : ""}></td>` +
@@ -300,7 +301,7 @@
         `${plural(view.rows.length, "listing")} shown of ${LOS.data.listings.length}`,
         `${view.sel.size} selected`,
         `Downloaded: ${when(LOS.data.exported_at)}`,
-        st.pending_listings ? `✎ ${plural(st.pending_listings, "listing")} with unsent changes` : "No unsent changes",
+        st.pending_listings ? `${LOS.version() === "97" ? "✎ " : ""}${plural(st.pending_listings, "listing")} with unsent changes` : "No unsent changes",
       ]);
     }
 

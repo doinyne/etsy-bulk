@@ -71,14 +71,14 @@
   function openControl() {
     if (LOS.WM.get("control")) return LOS.WM.get("control").restore();
     const item = (ic, label, fn) => el("button", { class: "desk-icon", ondblclick: fn, onkeydown: (e) => { if (e.key === "Enter") fn(); },
-      onclick: (e) => { grid.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); e.currentTarget.classList.add("selected"); if (LOS.isPocket()) fn(); } },
+      onclick: (e) => { grid.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected")); e.currentTarget.classList.add("selected"); if (LOS.isPocket() || LOS.version() !== "97") fn(); } },
       el("span", { html: icon(ic), style: { display: "contents" } }), el("span", { text: label }));
     const grid = el("div", { class: "cp-grid" },
       item("key", "Etsy Connection", openConnection), item("studio", "AI Accounts", LOS.openAiAccounts), item("display", "Display", openDisplay),
       item("sound", "Sounds", openSounds), item("logo", "About BatchwiseLab", () => LOS.open("about")));
     return LOS.WM.open({ id: "control", title: "Control Panel", icon: "control", width: 470, height: 300,
       body: el("div", { style: { display: "flex", flexDirection: "column", flex: "1" } }, grid),
-      status: [LOS.isPocket() ? "Tap an icon to open it." : "Double-click an icon to open it."] });
+      status: [LOS.version() !== "97" ? "Choose a setting to change it." : LOS.isPocket() ? "Tap an icon to open it." : "Double-click an icon to open it."] });
   }
   LOS.openConnection = openConnection;
   // a new tab, so reading it doesn't close BatchwiseLab or lose what's been typed
@@ -158,23 +158,19 @@
       onclick: () => { p.wall = k; LOS.savePrefs(); markWall(); } },
       el("div", { style: { background: looks[k] || v } }))));
     markWall();
-    // Look: the modern 26 theme or the classic 97 one; light or dark (26 only).
+    // Look: the standard one (still "26" in saved preferences) or the classic 97 one. Dark mode is on hold.
     const themeRadio = (value, label) => el("label", { class: "row", style: { gap: "4px", marginBottom: "4px" } },
       el("input", { type: "radio", name: "los-theme", value, checked: LOS.version() === value,
-        onchange: () => { p.theme = value; p.themeChosen = true; LOS.savePrefs(); mode.disabled = value === "97"; markWall(); } }), label);
-    const mode = el("select", { disabled: LOS.version() === "97", onchange: () => { p.mode = mode.value; LOS.savePrefs(); } },
-      el("option", { value: "auto", text: "Match my device" }), el("option", { value: "light", text: "Light" }),
-      el("option", { value: "dark", text: "Dark" }));
-    mode.value = p.mode;
+        onchange: () => { p.theme = value; p.themeChosen = true; LOS.savePrefs(); location.reload(); } }), label); // every icon and the menu change
     const large = el("input", { type: "checkbox", checked: p.large, onchange: () => { p.large = large.checked; LOS.savePrefs(); } });
     const boot = el("input", { type: "checkbox", checked: p.boot, onchange: () => { p.boot = boot.checked; LOS.savePrefs(); } });
     return LOS.WM.open({ id: "display", title: "Display Properties", icon: "display", width: 420, resizable: false,
       body: el("div", {},
         el("fieldset", {}, el("legend", { text: "Look" }),
-          themeRadio("97", "Classic: the grey 1990s look"),
-          themeRadio("26", "Modern: the 90s, brought up to date"),
-          el("label", { class: "row", style: { marginTop: "6px" } }, "Light or dark:", mode)),
-        el("fieldset", {}, el("legend", { text: "Wallpaper" }), sw),
+          themeRadio("26", "Standard: the BatchwiseLab look"),
+          themeRadio("97", "Classic: the grey 1990s desktop")),
+        // the desktop's wallpaper only shows in the Classic look
+        LOS.version() === "97" ? el("fieldset", {}, el("legend", { text: "Wallpaper" }), sw) : null,
         el("fieldset", {}, el("legend", { text: "Comfort" }),
           el("div", {}, el("label", {}, large, "Large text (easier to read)")),
           el("div", { style: { marginTop: "6px" } }, el("label", {}, boot, "Show the start-up screen"))),
@@ -218,7 +214,7 @@
       "In an open listing, the Photos tab shows its photos and lets you add more. Like any change, new photos go to Etsy when you send them.",
       "Status always shows what the listing is on Etsy now. A draft stays Draft until you send it and Etsy accepts it.",
       "Press F2 to rename a listing's title right in the list.",
-      "A red ✎ means the listing has changes you haven't sent yet. A yellow ⚠ means something needs fixing before Etsy will accept it."]],
+      "A pencil (✎) means the listing has changes you haven't sent yet. A warning sign (⚠) means something needs fixing before Etsy will accept it."]],
     bulk: ["Changing many listings at once", [
       "Select listings in My Shop, then use the toolbar or the Actions menu: change prices (by %, by £, or to an exact price, with rounding), set stock, find and replace, add or remove tags, edit descriptions, move to an existing section, hide or make live.",
       "Edit descriptions (the Text button) lists wording the selected listings already share, such as an old offer. Tick a line to take it out of every listing that has it, add new text at the start or end, then check each description and type in any you want to change yourself.",
