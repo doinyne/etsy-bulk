@@ -36,6 +36,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import etsy_bulk as eb
 import etsy_ai
+import etsy_bugs
 import etsy_library as library
 
 OPEN_BROWSER = webbrowser.open  # kept before demo mode swaps in the pretend Etsy sign-in
@@ -150,6 +151,7 @@ class App:
         self.library = library.Library(hosted=bool(public_host))
         self.studio = etsy_ai.Studio(self.library, hosted=bool(password or public_host), demo=demo)
         self.setup, self.setup_lock = None, threading.Lock()  # see shop_setup
+        self.bugs = etsy_bugs.Bugs(lambda: eb.HERE)
         # on a server: the password (salted hash), the web address it's reached by,
         # who is logged in (session id -> expiry) and recent wrong passwords per address
         self.password, self.public_host = password, (public_host or "").lower() or None
@@ -824,6 +826,7 @@ def make_handler(app, port_holder):
         "/api/ai/connect": app.studio.connect, "/api/ai/disconnect": app.studio.disconnect, "/api/ai/make": app.studio.make,
         "/api/ai/improve": app.studio.improve,
         "/api/ai/keep": app.studio.keep, "/api/ai/discard": app.studio.discard,
+        "/api/bug": app.bugs.report,
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -917,7 +920,7 @@ def make_handler(app, port_holder):
                 self._send(409, {"error": str(e)})
             except library.TooBig as e:
                 self._send(413, {"error": str(e)})
-            except (Problem, library.LibraryProblem) as e:
+            except (Problem, library.LibraryProblem, etsy_bugs.BugProblem) as e:
                 self._send(400, {"error": str(e)})
             except SystemExit as e:
                 self._send(400, {"error": str(e.code).strip()})

@@ -1255,3 +1255,5 @@ html.t26:not(.pocket) #tasks .task { font-size: 16px; }
 html.t26 .listview th.sel-head { padding-left: 21px; }
 /* My Shop: the tick boxes sit well in from the edge, the heading's in line with the rows' */
 html.t26:not(.pocket) .shoplist tbody td:first-child { text-align: left; padding-left: 21px; padding-right: 0; }
+/* the tools under the everyday five in the left menu: a little smaller */
+html.t26:not(.pocket) #tasks .task.side { font-size: 16px; }

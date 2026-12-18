@@ -8,7 +8,7 @@
   const PREVIEW = 360; // pixels
   const SHOW_WHOLE = 15 * 1024 * 1024; // bigger pictures show their preview, to save phone data
 
-  LOS.register("library", { title: "Library", icon: "library", start: true, tool: true, open: openLibrary });
+  LOS.register("library", { title: "Library", icon: "library", start: true, tool: true, side: 2, open: openLibrary });
 
   const size = (n) => n >= 1024 ** 3 ? (n / 1024 ** 3).toFixed(1) + " GB" : n >= 1024 ** 2 ? (n / 1024 ** 2).toFixed(1) + " MB"
     : (n ? Math.max(1, Math.round(n / 1024)) : 0) + " KB";

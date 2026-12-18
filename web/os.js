@@ -495,6 +495,10 @@
   // Start menu holds everything else. On a phone the bar is a row of big buttons and
   // the window's title moves to a bar along the top.
   const pinned = () => Object.values(LOS.apps).filter((a) => a.pin).sort((a, b) => a.pin - b.pin);
+  // The new look's menu down the left also lists the tools (Design Studio, Library, Trends, Orders),
+  // smaller, under the everyday five; on a phone they stay in More.
+  const sideMenu = () => LOS.version() !== "97" && !LOS.isPocket();
+  const sideApps = () => Object.values(LOS.apps).filter((a) => a.side).sort((a, b) => a.side - b.side);
   const owns = (app, w) => (app.owns ? app.owns(w.id) : w.id === app.id);
   function topWindow() {
     let best = null;
@@ -534,8 +538,18 @@
         el("span", { class: "label full", text: app.title }), el("span", { class: "label short", text: app.short || app.title }),
         badge ? el("span", { class: "pin-badge", text: badge }) : null));
     }
+    if (sideMenu()) {
+      tasks.append(el("span", { class: "task-sep" }));
+      for (const app of sideApps()) {
+        const active = top && owns(app, top);
+        tasks.append(el("button", { class: "btn task side" + (active ? " active" : ""), title: app.title,
+          "aria-pressed": active ? "true" : "false", onclick: () => LOS.open(app.id) },
+          el("span", { html: icon(app.icon), style: { display: "contents" } }), el("span", { class: "label", text: app.title })));
+      }
+    }
     // on a big screen, other open windows (a listing's Properties, Help...) get a button too
-    const others = [...WM.wins.values()].filter((w) => !w.modal && !(LOS.apps[w.id] && LOS.apps[w.id].pin));
+    const listed = (w) => (LOS.apps[w.id] && LOS.apps[w.id].pin) || (sideMenu() && sideApps().some((a) => owns(a, w)));
+    const others = [...WM.wins.values()].filter((w) => !w.modal && !listed(w));
     if (others.length) tasks.append(el("span", { class: "task-sep" }));
     for (const w of others) {
       tasks.append(el("button", { class: "btn task" + (top === w ? " active" : ""), title: w.title,
@@ -558,7 +572,7 @@
         onclick: async (e) => { e.stopPropagation(); await o.close(); fillStartMenu(); } }) : null);
     const heading = (t) => el("div", { class: "sm-head", text: t });
     const wins = [...WM.wins.values()].filter((w) => !w.modal);
-    const apps = Object.values(LOS.apps).filter((a) => a.start && !a.pin);
+    const apps = Object.values(LOS.apps).filter((a) => a.start && !a.pin && !(sideMenu() && a.side));
     items.replaceChildren(
       ...(wins.length ? [heading("Open windows"),
         ...wins.map((w) => item(w.icon || "paper", w.title, () => w.restore(), { active: w === top, close: () => w.close() })),
@@ -614,6 +628,7 @@
     LOS.applyPrefs();
     renderDesktop();
     renderTasks();
+    LOS.on("pocket", () => renderTasks()); // the left menu and the phone tabs list different things
     document.getElementById("start-menu").addEventListener("keydown", (e) => {
       const btns = [...document.querySelectorAll("#start-menu button")];
       const i = btns.indexOf(document.activeElement);
