@@ -761,7 +761,7 @@ def login_page(message=""):
   body {{ min-height: 100vh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink);
     font: 16px/1.6 Montserrat, system-ui, sans-serif;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }}
-  header {{ padding: 22px var(--edge); border-bottom: 1px solid var(--rule-strong); }}
+  header {{ padding: 22px var(--edge); }}
   .word {{ font-weight: 700; font-size: 20px; letter-spacing: -0.02em; text-decoration: none; color: var(--ink); }}
   .word b {{ color: var(--green); }}
   main {{ flex: 1; display: grid; grid-template-columns: 1fr 2fr; gap: 56px; padding: 96px var(--edge); }}
@@ -772,21 +772,21 @@ def login_page(message=""):
   p {{ margin: 0; }}
   .msg {{ color: var(--bad); font-weight: 600; margin-bottom: 8px; }}
   label {{ font-weight: 600; font-size: 14px; }}
-  input {{ font: inherit; font-size: 16px; padding: 13px 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: #FFF9F3; color: var(--ink); }}
+  input {{ font: inherit; font-size: 16px; padding: 13px 14px; border: 1px solid #A39A91; border-radius: 0; background: #FFF9F3; color: var(--ink); }}
   input:focus {{ outline: 2px solid var(--green); outline-offset: 2px; }}
-  button {{ font: inherit; font-weight: 600; font-size: 15px; min-height: 50px; margin-top: 18px; border: 0; border-radius: 999px; background: var(--green); color: var(--paper); cursor: pointer; }}
+  button {{ font: inherit; font-weight: 600; font-size: 15px; min-height: 50px; margin-top: 18px; border: 0; border-radius: 0; background: var(--green); color: var(--paper); cursor: pointer; }}
   button:hover {{ background: #0A2E1C; }}
   button:focus-visible, a:focus-visible {{ outline: 2px solid var(--green); outline-offset: 4px; }}
   .user {{ position: absolute; left: -9999px; }}
   a {{ color: var(--ink); }}
   .back {{ margin-top: 28px; font-size: 14px; font-weight: 600; }}
-  footer {{ display: grid; grid-template-columns: 1fr 2fr; gap: 16px 56px; padding: 32px var(--edge) 40px; border-top: 1px solid var(--rule-strong); font-size: 13px; color: var(--ink-2); }}
+  footer {{ display: grid; grid-template-columns: 1fr 2fr; gap: 16px 56px; padding: 32px var(--edge) 40px; font-size: 13px; color: var(--ink-2); }}
   footer .fl {{ display: flex; flex-wrap: wrap; gap: 8px 28px; font-weight: 600; }}
   footer .fl a {{ text-decoration: none; }}
   @media (max-width: 900px) {{ main, footer {{ grid-template-columns: 1fr; gap: 28px; }} main {{ padding-top: 48px; padding-bottom: 56px; }} }}
 </style></head>
 <body>
-<header><a class="word" href="/">BatchwiseLab<b>.</b></a></header>
+<header><a class="word" href="/">BatchwiseLab</a></header>
 <main>
   <p class="label">Early access.<span>Ask us for a password if you'd like to try it.</span></p>
   <form method="post" action="/login">

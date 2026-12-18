@@ -23,11 +23,11 @@
   h1, h2, h3 { font-family: "Crimson Text", Georgia, serif; font-weight: 600; margin: 0; letter-spacing: -0.01em; line-height: 1.1; }
   p { margin: 0; }
   a { color: inherit; }
-  a:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; border-radius: 2px; }
+  a:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
   svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
   /* top */
-  header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px var(--edge); border-bottom: 1px solid var(--rule-strong); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px var(--edge); }
   .word { font-weight: 700; font-size: 20px; letter-spacing: -0.02em; text-decoration: none; }
   .word b { color: var(--green); }
   header nav { display: flex; gap: 36px; font-weight: 600; font-size: 14px; }
@@ -40,7 +40,7 @@
   .label span { display: block; color: var(--ink-2); font-weight: 400; margin-top: 4px; max-width: 34ch; }
   .intro h1 { font-size: clamp(40px, 5vw, 64px); line-height: 1.04; max-width: 20ch; }
   .ctas { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; margin-top: 36px; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 30px; border-radius: 999px;
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 30px; border-radius: 0;
     background: var(--green); color: var(--paper); font-weight: 600; font-size: 15px; text-decoration: none; }
   .btn:hover { background: #0A2E1C; }
   .textlink { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; font-size: 14px; text-decoration: none; }
@@ -48,27 +48,27 @@
   .note { color: var(--ink-2); font-size: 14px; margin-top: 20px; }
 
   /* the listings view, which gets the most room */
-  .product { margin: 0 var(--edge); border-top: 1px solid var(--rule-strong); }
+  .product { margin: 0 var(--edge); }
   .bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 16px 24px; padding: 28px 0 18px; }
   .bar .left { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 36px; }
   .bar h2 { font-size: 40px; }
   .tabs { display: flex; flex-wrap: wrap; gap: 4px 22px; font-family: "Crimson Text", Georgia, serif; font-size: 21px; color: var(--ink-3); }
   .tabs .on { color: var(--ink); }
   .pending { font-size: 14px; font-weight: 600; display: flex; gap: 18px; align-items: center; }
-  .count { background: var(--cream); padding: 4px 12px; border-radius: 999px; }
+  .count { background: var(--cream); padding: 4px 12px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th { font-weight: 600; text-align: left; padding: 12px 16px 12px 0; border-bottom: 1px solid var(--rule-strong); font-size: 13px; }
   td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rule); vertical-align: middle; }
   th:last-child, td:last-child { padding-right: 0; }
   .n { text-align: right; }
-  .thumb { width: 44px; height: 44px; border-radius: 4px; display: block; }
+  .thumb { width: 44px; height: 44px; display: block; }
   .t1 { background: #C9B8A5; } .t2 { background: #A99787; } .t3 { background: #DCC9B2; } .t4 { background: #8C7E70; } .t5 { background: #E3D3C0; }
   .title { font-weight: 600; }
   .sku { color: var(--ink-3); font-size: 12px; letter-spacing: 0.04em; }
   .state { color: var(--ink-2); }
   .money { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .money small { font-size: 0.7em; font-weight: 500; }
-  .edited { background: var(--cream); border-radius: 4px; padding: 3px 8px; margin: -3px -8px; }
+  .edited { background: var(--cream); padding: 3px 8px; margin: -3px -8px; }
   td:last-child .edited { margin-right: 0; }
   .was { display: block; color: var(--ink-3); font-size: 12px; text-decoration: line-through; font-weight: 400; }
   figcaption { color: var(--ink-2); font-size: 13px; padding-top: 14px; }
@@ -87,14 +87,14 @@
   .rows h3 .num { display: block; font-family: Montserrat, system-ui, sans-serif; margin-bottom: 4px; letter-spacing: 0; }
   .rows p + p { margin-top: 12px; }
   .rows .soon { display: inline-block; font-family: Montserrat, system-ui, sans-serif; font-size: 12px; font-weight: 600; color: var(--ink-2);
-    border: 1px solid var(--ink-3); border-radius: 999px; padding: 1px 10px; vertical-align: middle; margin-left: 4px; letter-spacing: 0; }
+    border: 1px solid var(--ink-3); padding: 1px 10px; vertical-align: middle; margin-left: 4px; letter-spacing: 0; }
   section + section.split { padding-top: 0; }
 
-  .ask { border-top: 1px solid var(--rule-strong); margin: 0 var(--edge); padding: 72px 0 96px; display: grid; grid-template-columns: 1fr 2fr; gap: 56px; }
+  .ask { margin: 0 var(--edge); padding: 72px 0 96px; display: grid; grid-template-columns: 1fr 2fr; gap: 56px; }
   .ask h2 { font-size: clamp(36px, 4vw, 52px); }
   .ask p { max-width: 38em; color: var(--ink-2); margin-top: 16px; }
 
-  footer { display: grid; grid-template-columns: 1fr 2fr; gap: 24px 56px; padding: 40px var(--edge) 48px; border-top: 1px solid var(--rule-strong); font-size: 13px; color: var(--ink-2); }
+  footer { display: grid; grid-template-columns: 1fr 2fr; gap: 24px 56px; padding: 40px var(--edge) 48px; font-size: 13px; color: var(--ink-2); }
   footer .fl { display: flex; flex-wrap: wrap; gap: 12px 28px; font-weight: 600; color: var(--ink); }
   footer .fl a { text-decoration: none; }
   footer .fl a:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -125,7 +125,7 @@
 </svg>
 
 <header>
-  <a class="word" href="/">BatchwiseLab<b>.</b></a>
+  <a class="word" href="/">BatchwiseLab</a>
   <nav aria-label="Main">
     <a class="hide-small" href="#features">Features.</a>
     <a class="hide-small" href="#safe">How it keeps you safe.</a>

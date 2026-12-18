@@ -82,7 +82,7 @@
   const PATTERNS = ["aurora", "leopard", "clouds"];
   LOS.WALLS = WALLS;
   LOS.version = () => (prefs.theme === "97" ? "97" : "26");
-  LOS.logoHtml = () => prefs.theme === "97" ? window.BRAND.wordmark : '<span class="word">BatchwiseLab<b>.</b></span>';
+  LOS.logoHtml = () => prefs.theme === "97" ? window.BRAND.wordmark : '<span class="word">BatchwiseLab</span>';
   LOS.wall = () => prefs.wall !== "auto" && WALLS[prefs.wall] ? prefs.wall : prefs.theme === "97" ? "teal" : "aurora";
   const darkQuery = matchMedia("(prefers-color-scheme: dark)");
   LOS.isDark = () => false; // dark mode is on hold while the new look settles (prefs.mode is kept for later)
