@@ -1199,3 +1199,44 @@ html.pocket .trend-list td:is(.p-week, .p-month, .p-year) { display: none; }
 html.pocket .trend-list td.on { display: table-cell; width: 78px; }
 html.pocket .trend-list .p-line { width: 100px; padding-left: 8px; }
 html.pocket .trend-list .spark svg { width: 84px; }
+
+/* ======================================================================
+   The standard look, tidied (December 2026): square corners everywhere,
+   plain boxed buttons with no shading, and lines only between items in a
+   list, never around the page's parts.
+   ====================================================================== */
+html.t26 *, html.t26 *::before, html.t26 *::after { border-radius: 0 !important; }
+/* buttons: a plain box, filled green for the main one */
+html.t26 .btn, html.t26 button.btn, html.t26 .btn:active:not(:disabled), html.t26 .btn.active, html.t26 .btn.way,
+html.t26 .btn.danger:not(:disabled), html.t26 .btn:disabled, html.t26 .btn.default:not(:disabled) {
+  box-shadow: none !important; text-shadow: none !important; filter: none; opacity: 1; transform: none; }
+html.t26 .btn, html.t26 button.btn { border: 1px solid var(--ink); }
+html.t26 .btn.default:not(:disabled) { border-color: var(--green); }
+html.t26 .btn:disabled { border-color: var(--line-strong); color: var(--ink-3); }
+html.t26 .btn.danger:not(:disabled) { border-color: var(--old); }
+html.t26 .btn.tool, html.t26 .btn.tool:hover:not(:disabled), html.t26 .btn.tool:disabled { border-color: transparent; }
+html.t26 .btn.way { border-color: var(--line-strong); }
+html.t26 .btn.way:hover:not(:disabled) { border-color: var(--ink); }
+/* fields: a plain box too */
+html.t26 input[type=text], html.t26 input[type=number], html.t26 input[type=search], html.t26 input[type=password],
+html.t26 input[type=email], html.t26 input[type=url], html.t26 input[type=date], html.t26 textarea, html.t26 select,
+html.t26 .tagbox { box-shadow: none !important; border: 1px solid var(--line-strong); }
+html.t26 input:focus, html.t26 textarea:focus, html.t26 select:focus { border-color: var(--ink); outline: 2px solid rgba(15, 64, 39, 0.25); outline-offset: 0; }
+html.t26 .tagbox input, html.t26 .tagbox input:focus { border: 0; outline: none; }
+html.t26 .tagbox .tag { box-shadow: none; border: 1px solid var(--line-strong); }
+/* the menu: the chosen program is shaded, nothing more */
+html.t26:not(.pocket) #tasks .btn, html.t26:not(.pocket) #start-btn, html.t26.pocket #tasks .pin, html.t26.pocket #start-btn { border: 0; }
+html.t26:not(.pocket) #tasks .btn.active { box-shadow: none !important; }
+html.t26.pocket #tasks .pin.active, html.t26.pocket #start-btn.active { box-shadow: none !important; background: var(--btn-hover); }
+/* no lines around the page's parts: the menu, headings, toolbars, filters, status bars and tabs */
+html.t26:not(.pocket) #taskbar { border-right: 0; background: #FBEADB; }
+html.t26 .titlebar, html.t26 .dialog > .titlebar, html.t26 .menubar, html.t26 .toolbar, html.t26 .statusbar,
+html.t26.pocket #taskbar, html.t26 .tabs { border: 0 !important; }
+html.t26 .statusbar > div + div { border-left: 0; padding-left: 20px; }
+html.t26 .toolbar .sep, html.t26 .task-sep { background: transparent; }
+html.t26 fieldset { border-top: 0; padding-top: 6px; }
+html.t26 .wizard .page > .buttons, html.t26 .buttons { border-top: 0 !important; }
+html.t26 .listview th:first-child, html.t26 .listview td:first-child { padding-left: 6px; }
+html.t26 { --groove: none; }
+html.t26 hr { background: transparent; margin: 8px 0; }
+html.t26 .part + .part { border-top: 0; padding-top: 28px; }
