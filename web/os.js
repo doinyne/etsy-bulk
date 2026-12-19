@@ -68,7 +68,9 @@
   };
 
   // ---------------------------------------------------------------- preferences
-  const saved = JSON.parse(localStorage.getItem("leopardos-prefs") || "{}");
+  const KEY = "leopardos-prefs";
+  const stored = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { return {}; } };
+  const saved = stored();
   // theme: "26" (modern, the default) or "97" (classic). mode: "auto" (follow the device), "light" or "dark".
   // wall: "auto" means the theme's own wallpaper.
   // Classic used to be the default and was saved for everyone, so only a look picked in Control Panel (themeChosen) is kept.
@@ -105,8 +107,29 @@
     if (meta) meta.content = prefs.theme === "97" ? "#c0c0c0" : LOS.isDark() ? "#1E1B19" : "#FFF1E5";
   };
   darkQuery.addEventListener("change", () => LOS.applyPrefs());
+  // take on the stored settings (as at start-up, a Classic look counts only if picked in Control Panel)
+  function adopt(out) {
+    const next = Object.assign({}, out);
+    if (!next.themeChosen) delete next.theme;
+    for (const k of Object.keys(next)) prefs[k] = next[k];
+    known = JSON.stringify(prefs);
+  }
+  // a change in another tab shows here straight away; a new look needs a reload, as when it's picked
+  addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    const look = LOS.version();
+    adopt(stored());
+    if (LOS.version() !== look) location.reload(); else LOS.applyPrefs();
+  });
+  // Each open tab has its own copy of the settings. Saving writes only what this tab changed on top of
+  // what's stored now, so an older tab can't put back a setting changed in another (such as Dark).
+  let known = JSON.stringify(prefs);
   LOS.savePrefs = function () {
-    localStorage.setItem("leopardos-prefs", JSON.stringify(prefs));
+    const before = JSON.parse(known);
+    const out = stored();
+    for (const k of Object.keys(prefs)) if (JSON.stringify(prefs[k]) !== JSON.stringify(before[k])) out[k] = prefs[k];
+    localStorage.setItem(KEY, JSON.stringify(out));
+    adopt(out);
     LOS.applyPrefs();
   };
 
